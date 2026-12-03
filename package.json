@@ -1,0 +1,38 @@
+{
+  "name": "voice-crm-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Voice agent that operates the EspoCRM demo through a server-side Playwright browser",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && npm run build:web",
+    "build:web": "esbuild web/main.ts --bundle --format=esm --target=es2022 --outfile=web/dist/main.js",
+    "start": "node dist/server/index.js",
+    "dev": "npm run build:web && tsx src/server/index.ts",
+    "test": "vitest run",
+    "test:browser": "playwright test --project=browser",
+    "test:e2e": "playwright test --project=e2e",
+    "typecheck": "tsc --noEmit",
+    "agent": "tsx scripts/run-agent.ts",
+    "pdf": "tsx scripts/build-pdf.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0",
+    "dotenv": "18.0.10",
+    "playwright": "1.65.2",
+    "ws": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.11",
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { loadConfig } from '../../src/config.js';
+
+describe('loadConfig', () => {
+  it('applies spec defaults', () => {
+    const c = loadConfig({ ANTHROPIC_API_KEY: 'x' });
+    expect(c.crmBaseUrl).toBe('https://demo.eu.espocrm.com/');
+    expect(c.claudeModel).toBe('claude-haiku-5-5');
+    expect(c.claudeEffort).toBe('low');
+    expect([c.budgetDailyUsd, c.budgetTotalUsd]).toEqual([1, 5]);
+    expect([c.maxSessions, c.perIpDaily, c.maxRequestsPerSession, c.maxToolCallsPerRequest]).toEqual([3, 5, 30, 20]);
+    expect([c.idleTimeoutMs, c.hardCapMs]).toEqual([180_000, 600_000]);
+    expect(c.accessToken).toBeNull();
+    expect(c.deepgramApiKey).toBeNull();
+    expect(c.port).toBe(8080);
+    expect(c.ttsVoice).toBe('aura-2-thalia-en');
+  });
+  it('fails fast without ANTHROPIC_API_KEY', () => {
+    expect(() => loadConfig({})).toThrow(/ANTHROPIC_API_KEY/);
+  });
+  it('normalises CRM_BASE_URL to end with a slash', () => {
+    expect(loadConfig({ ANTHROPIC_API_KEY: 'x', CRM_BASE_URL: 'http://localhost:8080' }).crmBaseUrl).toBe('http://localhost:8080/');
+  });
+  it('treats empty optional values as unset', () => {
+    const c = loadConfig({ ANTHROPIC_API_KEY: 'x', ACCESS_TOKEN: '', DEEPGRAM_API_KEY: '' });
+    expect(c.accessToken).toBeNull();
+    expect(c.deepgramApiKey).toBeNull();
+  });
+});
