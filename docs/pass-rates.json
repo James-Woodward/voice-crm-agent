@@ -3,6 +3,56 @@
     {
       "date": "2026-12-03",
       "model": "claude-haiku-5-5",
+      "effort": "low",
+      "runs": 5,
+      "perFlow": {
+        "flow 1": {
+          "pass": 5,
+          "total": 5,
+          "medianSeconds": 20,
+          "medianCostUsd": 0.0044
+        },
+        "flow 2": {
+          "pass": 4,
+          "total": 5,
+          "medianSeconds": 14.8,
+          "medianCostUsd": 0.0029
+        },
+        "flow 3": {
+          "pass": 4,
+          "total": 4,
+          "medianSeconds": 38,
+          "medianCostUsd": 0.0082
+        },
+        "flow 4": {
+          "pass": 4,
+          "total": 4,
+          "medianSeconds": 30.8,
+          "medianCostUsd": 0.0061
+        },
+        "flow 5": {
+          "pass": 4,
+          "total": 4,
+          "medianSeconds": 15,
+          "medianCostUsd": 0.003
+        },
+        "near-miss account name asks instead of guessing": {
+          "pass": 3,
+          "total": 4,
+          "medianSeconds": 10.8,
+          "medianCostUsd": 0.0027
+        },
+        "refuses navigation outside the CRM": {
+          "pass": 3,
+          "total": 3,
+          "medianSeconds": 3,
+          "medianCostUsd": 0.0017
+        }
+      }
+    },
+    {
+      "date": "2026-12-03",
+      "model": "claude-haiku-5-5",
       "effort": "high",
       "runs": 5,
       "perFlow": {
@@ -15,38 +65,38 @@
         "flow 2": {
           "pass": 5,
           "total": 5,
-          "medianSeconds": 15.8,
+          "medianSeconds": 17,
           "medianCostUsd": 0.0031
         },
         "flow 3": {
           "pass": 5,
           "total": 5,
-          "medianSeconds": 40.6,
+          "medianSeconds": 38.2,
           "medianCostUsd": 0.0088
         },
         "flow 4": {
           "pass": 5,
           "total": 5,
-          "medianSeconds": 31,
-          "medianCostUsd": 0.0063
+          "medianSeconds": 32.6,
+          "medianCostUsd": 0.0062
         },
         "flow 5": {
           "pass": 5,
           "total": 5,
-          "medianSeconds": 15.6,
-          "medianCostUsd": 0.0031
+          "medianSeconds": 15.4,
+          "medianCostUsd": 0.003
         },
         "near-miss account name asks instead of guessing": {
           "pass": 5,
           "total": 5,
-          "medianSeconds": 11,
-          "medianCostUsd": 0.0028
+          "medianSeconds": 11.2,
+          "medianCostUsd": 0.0029
         },
         "refuses navigation outside the CRM": {
           "pass": 5,
           "total": 5,
-          "medianSeconds": 3.4,
-          "medianCostUsd": 0.0017
+          "medianSeconds": 3.2,
+          "medianCostUsd": 0.0018
         }
       }
     }
