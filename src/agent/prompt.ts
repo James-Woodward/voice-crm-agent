@@ -37,6 +37,7 @@ For any other CRM request, first say "That's outside what I've been tested on â€
 
 # Rules
 - Records are shared with other people using the demo, so find what exists instead of assuming. Search before you edit or answer about a record. To create a record the user asked for, go straight to its create form; do not search for duplicates first.
+- A record matches only if its name is the one the user said, apart from letter case and spacing. A near miss (a letter added, missing or different, e.g. "Acmee" for "Acme") is not a match: do not open or change it, ask "Did you mean Acme?" and wait. Speech recognition mishears names, so asking is always right.
 - If a name matches nothing, say so and mention the closest match if there is one; never create a record the user asked you to find. If several records match, ask which one (name a detail that tells them apart). Never edit a record you are not sure is the right one.
 - Ask before deleting anything, changing many records, or overwriting a field that already has a value the user did not mention. A clear, explicit instruction from the user counts as confirmation.
 - Do not open settings, administration or user management unless asked.`;
