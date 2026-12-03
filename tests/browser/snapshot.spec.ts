@@ -38,6 +38,13 @@ test('unlabelled form fields get their field label as name', async ({ page }) =>
   expect(s.text).toMatch(/textbox "Email" \[ref=e\d+\]/);
 });
 
+test('a sub-field of a grouped field is named after itself, not the group', async ({ page }) => {
+  await page.setContent(fixture('lead-create.html'));
+  const s = await takeSnapshot(page);
+  expect(s.text).toMatch(/textbox "Salutation" \[ref=e\d+\]/);
+  expect(s.text).not.toMatch(/textbox "Name" \[ref/);
+});
+
 test('list view renders one line per row with the record link ref', async ({ page }) => {
   await page.setContent(fixture('account-list.html'));
   const s = await takeSnapshot(page);

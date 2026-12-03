@@ -12,7 +12,6 @@ export const TOOL_INPUTS = {
   select: z.object({ ref, option: z.string().min(1) }).strict(),
   press: z.object({ key: z.enum(['Enter', 'Escape', 'Tab', 'ArrowDown', 'ArrowUp']) }).strict(),
   screenshot: z.object({}).strict(),
-  say: z.object({ text: z.string().min(1) }).strict(),
 } as const;
 
 export type ToolName = keyof typeof TOOL_INPUTS;
@@ -27,7 +26,6 @@ const defs: { name: ToolName; description: string; properties: Record<string, un
   { name: 'select', description: 'Choose an option in a dropdown field (e.g. Status). If the option does not exist the error lists the options.', properties: { ref: REF_PROP, option: { type: 'string', description: 'Visible option label, e.g. "In Process".' } } },
   { name: 'press', description: 'Press a key in the focused element: Enter (e.g. to search), Escape (close a popup), Tab, ArrowDown, ArrowUp.', properties: { key: { type: 'string', enum: ['Enter', 'Escape', 'Tab', 'ArrowDown', 'ArrowUp'] } } },
   { name: 'screenshot', description: 'Look at the page as an image. Only when the snapshot is not enough (layout, colours, something missing from the snapshot).', properties: {} },
-  { name: 'say', description: 'Speak a short progress update to the user now, without ending your turn, e.g. before a step that takes a few seconds.', properties: { text: { type: 'string', description: 'One short spoken sentence.' } } },
 ];
 
 export const TOOLS: Anthropic.Tool[] = defs.map((d) => ({

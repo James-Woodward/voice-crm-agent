@@ -92,10 +92,10 @@ describe('Agent', () => {
     expect(r.stopped).toBe('done');
   });
 
-  it('say tool speaks without ending the turn', async () => {
-    const fake = new FakeStreamer([toolUse('say', { text: 'Opening Leads.' }), endTurn('Done.')]);
+  it('offers no say tool: text before a tool call is already spoken, a tool would cost a round-trip', async () => {
+    const fake = new FakeStreamer([endTurn('Done.')]);
     await new Agent({ actions: fakeActions, client: fake, cfg }).handle('x', sink);
-    expect(sink.said).toEqual(['Opening Leads.', 'Done.']);
+    expect(fake.params[0]!.tools!.map((t) => (t as { name: string }).name)).toEqual(['snapshot', 'open', 'click', 'fill', 'select', 'press', 'screenshot']);
   });
 
   it('speaks streamed text that precedes a tool call', async () => {
@@ -127,6 +127,29 @@ describe('Agent', () => {
     const second = JSON.stringify(fake.params[1]!.messages);
     expect(second).toContain('create a lead for Anna');
     expect(second).toContain('Lead created.');
+  });
+
+  const thinking = { type: 'thinking', thinking: 'plan', signature: 'sig' } as Anthropic.ThinkingBlock;
+  const thinkThenOpen = () => msg([thinking, { type: 'tool_use', id: `t${n++}`, name: 'open', input: { route: '#Lead' } } as Anthropic.ToolUseBlock], 'tool_use');
+
+  it('replays earlier turns byte-for-byte, so their thinking blocks stay valid', async () => {
+    const fake = new FakeStreamer([thinkThenOpen(), endTurn('Lead created.'), endTurn('Email added.')]);
+    const agent = new Agent({ actions: fakeActions, client: fake, cfg });
+    await agent.handle('create a lead for Anna', sink);
+    await agent.handle('add her email', sink);
+    const before = fake.params[1]!.messages;
+    expect(fake.params[2]!.messages.slice(0, before.length)).toEqual(before);
+  });
+
+  it('compacts a long history: earlier pages omitted and every thinking block removed', async () => {
+    const fake = new FakeStreamer([thinkThenOpen(), endTurn('Lead created.'), endTurn('Email added.')]);
+    const agent = new Agent({ actions: fakeActions, client: fake, cfg, compactAtChars: 10 });
+    await agent.handle('create a lead for Anna', sink);
+    await agent.handle('add her email', sink);
+    const sent = fake.params[2]!.messages;
+    expect(JSON.stringify(sent)).not.toContain('"thinking"');
+    expect(JSON.stringify(sent[0])).toContain('(earlier page omitted)');
+    expect(JSON.stringify(sent.at(-1))).toContain('Route: #Lead');
   });
 
   it('runs no tools when the model refuses', async () => {

@@ -27,6 +27,8 @@ export type AgentResult = { reply: string; toolCalls: number; stopped: 'done' | 
 
 const MAX_TOKENS = 16_000;
 const MAX_UNPARSEABLE_RETRIES = 2;
+/** Past this size (~30k tokens) the history is compacted once before the next request. */
+const COMPACT_AT_CHARS = 120_000;
 const APOLOGY = "Sorry, something went wrong on my side. Please try that again.";
 
 /**
@@ -37,23 +39,31 @@ export class Agent {
   private readonly actions: AgentActions;
   private readonly client: MessagesStreamer;
   private readonly cfg: Pick<Config, 'claudeModel' | 'claudeEffort' | 'maxToolCallsPerRequest'>;
+  private readonly compactAtChars: number;
+  /** Fixed for the agent's life: the history replayed to the model must never change (see compactIfLarge). */
+  private readonly system = systemPrompt();
   private messages: Anthropic.MessageParam[] = [];
 
-  constructor(opts: { actions: AgentActions; client: MessagesStreamer; cfg: Pick<Config, 'claudeModel' | 'claudeEffort' | 'maxToolCallsPerRequest'> }) {
+  constructor(opts: {
+    actions: AgentActions;
+    client: MessagesStreamer;
+    cfg: Pick<Config, 'claudeModel' | 'claudeEffort' | 'maxToolCallsPerRequest'>;
+    compactAtChars?: number;
+  }) {
     this.actions = opts.actions;
     this.client = opts.client;
     this.cfg = opts.cfg;
+    this.compactAtChars = opts.compactAtChars ?? COMPACT_AT_CHARS;
   }
 
   async handle(userText: string, sink: AgentSink, signal?: AbortSignal): Promise<AgentResult> {
     const rollback = this.messages.length;
-    this.forgetOldPages();
+    this.compactIfLarge();
     const page = await this.actions.snapshot();
     this.messages.push({ role: 'user', content: `${userText}\n\n<current_page>\n${page.snapshot.text}\n</current_page>` });
 
     let toolCalls = 0;
     let unparseable = 0;
-    const system = systemPrompt();
     try {
       for (;;) {
         if (signal?.aborted) return this.abort(rollback, toolCalls);
@@ -62,7 +72,7 @@ export class Agent {
           {
             model: this.cfg.claudeModel,
             max_tokens: MAX_TOKENS,
-            system,
+            system: this.system,
             tools: TOOLS,
             messages: this.messages,
             output_config: { effort: this.cfg.claudeEffort },
@@ -143,11 +153,6 @@ export class Agent {
     }
     const input = parsed.data as Record<string, string>;
 
-    if (name === 'say') {
-      sink.say(input.text!);
-      sink.step({ tool: name, input, ok: true, message: 'said' });
-      return { type: 'tool_result', tool_use_id: use.id, content: 'Said.' };
-    }
     if (name === 'screenshot') {
       const shot = await this.actions.screenshot().catch(() => null);
       sink.step({ tool: name, input, ok: !!shot, message: shot ? 'screenshot taken' : 'screenshot failed' });
@@ -169,7 +174,7 @@ export class Agent {
     };
   }
 
-  private act(name: Exclude<ToolName, 'say' | 'screenshot'>, input: Record<string, string>): Promise<ActionResult> {
+  private act(name: Exclude<ToolName, 'screenshot'>, input: Record<string, string>): Promise<ActionResult> {
     switch (name) {
       case 'snapshot': return this.actions.snapshot();
       case 'open': return this.actions.open(input.route!);
@@ -181,15 +186,19 @@ export class Agent {
   }
 
   /**
-   * Page snapshots from earlier requests are stale and large: replace them with a marker before a new
-   * request. Snapshots inside the current request stay, so its prompt prefix is cached.
+   * The history is append-only: the model's thinking blocks are bound to the exact conversation before
+   * them (an edited history is rejected), and an unchanged prefix is what the prompt cache reuses. Only a
+   * long session is compacted, once: stale page snapshots become a marker and every thinking block is
+   * removed with them (removing all of them is allowed; removing some is not).
    */
-  private forgetOldPages(): void {
+  private compactIfLarge(): void {
+    if (JSON.stringify(this.messages).length < this.compactAtChars) return;
     for (const m of this.messages) {
       if (typeof m.content === 'string') {
         m.content = m.content.replace(/<current_page>[\s\S]*?<\/current_page>/, '<current_page>(earlier page omitted)</current_page>');
         continue;
       }
+      if (m.role === 'assistant') m.content = m.content.filter((b) => b.type !== 'thinking' && b.type !== 'redacted_thinking');
       for (const b of m.content) {
         if (b.type !== 'tool_result') continue;
         if (typeof b.content === 'string') b.content = b.content.replace(/<page>[\s\S]*?<\/page>/, '<page>(earlier page omitted)</page>');

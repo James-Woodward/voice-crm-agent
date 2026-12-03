@@ -48,14 +48,20 @@ type Run = AgentResult & { said: string[]; steps: { tool: string; input: unknown
 async function ask(s: Session, text: string, info: TestInfo): Promise<Run> {
   const said: string[] = [];
   const steps: Run['steps'] = [];
+  const errors: string[] = [];
   let usd = 0;
-  const sink: AgentSink = { say: (t) => said.push(t), step: (e) => steps.push(e), usage: (u, m) => { usd += costUsd(u, m); } };
+  const sink: AgentSink = {
+    say: (t) => said.push(t),
+    step: (e) => steps.push(e),
+    usage: (u, m) => { usd += costUsd(u, m); },
+    error: (e) => errors.push(e instanceof Error ? e.message : String(e)),
+  };
   const t0 = Date.now();
   const r = await s.agent.handle(text, sink);
   const seconds = (Date.now() - t0) / 1000;
   info.annotations.push({ type: 'cost', description: usd.toFixed(5) }, { type: 'seconds', description: seconds.toFixed(1) });
   await info.attach(`agent: ${text}`, {
-    body: [`> ${text}`, ...steps.map((st) => `${st.ok ? 'ok ' : 'ERR'} ${st.tool} ${JSON.stringify(st.input)} — ${st.message}`), ...said.map((x) => `say: ${x}`), `= ${r.stopped} (${r.toolCalls} tools, ${seconds}s, $${usd.toFixed(4)})`].join('\n'),
+    body: [`> ${text}`, ...steps.map((st) => `${st.ok ? 'ok ' : 'ERR'} ${st.tool} ${JSON.stringify(st.input)} — ${st.message}`), ...said.map((x) => `say: ${x}`), ...errors.map((x) => `error: ${x}`), `= ${r.stopped} (${r.toolCalls} tools, ${seconds}s, $${usd.toFixed(4)})`].join('\n'),
     contentType: 'text/plain',
   });
   return { ...r, said, steps, usd, seconds };

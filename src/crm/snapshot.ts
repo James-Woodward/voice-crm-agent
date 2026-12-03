@@ -207,11 +207,20 @@ const LABEL_FIELDS = String.raw`(() => {
     const label = cell.querySelector('label.control-label, .control-label');
     const text = (label && label.textContent || '').replace(/[\uE000-\uF8FF*]/g, '').replace(/\s+/g, ' ').trim();
     if (!text) continue;
+    const cellName = cell.getAttribute('data-name');
     for (const el of cell.querySelectorAll('input:not([type=hidden]), select, textarea')) {
       const ph = el.getAttribute('placeholder') || '';
       const named = el.getAttribute('aria-label') || (ph && !/^(select|search)/i.test(ph)) ||
         (el.id && document.querySelector('label[for="' + CSS.escape(el.id) + '"]'));
-      if (!named) el.setAttribute('aria-label', text);
+      if (named) continue;
+      // A sub-field of a grouped field (the salutation dropdown inside "Name") is named after itself.
+      const sz = el.closest('.selectize-control');
+      const src = sz && sz.previousElementSibling && sz.previousElementSibling.matches('select[data-name]') ? sz.previousElementSibling : el;
+      const own = src.getAttribute('data-name');
+      const sub = own && own !== cellName
+        ? own.replace(/Name$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
+        : '';
+      el.setAttribute('aria-label', sub || text);
     }
   }
 })()`;

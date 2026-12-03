@@ -243,7 +243,6 @@ export function summarize(tool: string, input: unknown, message: string, ok = tr
     case 'click': return `click ${described}`;
     case 'open': return `open ${String(i.route ?? '')}`;
     case 'press': return `press ${String(i.key ?? '')}`;
-    case 'say': return `say ${JSON.stringify(i.text ?? '')}`;
     default: return message && message !== 'Current page.' ? `${tool}: ${message}` : tool;
   }
 }
