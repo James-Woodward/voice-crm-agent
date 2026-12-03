@@ -11,6 +11,8 @@ export interface AgentSink {
   say(text: string): void;
   step(entry: { tool: string; input: unknown; ok: boolean; message: string }): void;
   usage(u: Anthropic.Usage, model: string): void;
+  /** Why a request failed (API or loop error); the visitor only hears an apology. */
+  error?(err: unknown): void;
 }
 
 /** The part of `client.messages` the agent uses; tests pass a fake. */
@@ -119,7 +121,8 @@ export class Agent {
           return { reply, toolCalls, stopped: 'cap' };
         }
       }
-    } catch {
+    } catch (err) {
+      sink.error?.(err);
       this.messages.length = rollback;
       return this.fail(sink, toolCalls, APOLOGY);
     }

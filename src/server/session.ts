@@ -158,6 +158,7 @@ export class VisitorSession {
       say: (t) => this.onSay(t),
       step: (s) => this.send({ t: 'step', tool: s.tool, summary: summarize(s.tool, s.input, s.message, s.ok), ok: s.ok }),
       usage: (u, model) => this.d.budget.add(costUsd(u, model)),
+      error: (e) => this.d.log?.(`agent error: ${e instanceof Error ? e.message : String(e)}`),
     };
     try {
       const r = await this.agent.handle(text, sink, ctrl.signal);

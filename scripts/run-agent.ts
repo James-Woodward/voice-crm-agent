@@ -34,6 +34,7 @@ const sink: AgentSink = {
   usage: (u, model) => {
     total += costUsd(u, model);
   },
+  error: (e) => console.error(`  [error ${secs()}]`, e instanceof Error ? e.message : e),
 };
 for (const req of requests) {
   console.log(`\n> ${req}`);

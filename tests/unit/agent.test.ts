@@ -54,9 +54,11 @@ class Sink implements AgentSink {
   said: string[] = [];
   steps: { tool: string; ok: boolean }[] = [];
   costs = 0;
+  errors: unknown[] = [];
   say(t: string) { this.said.push(t); }
   step(e: { tool: string; ok: boolean }) { this.steps.push(e); }
   usage() { this.costs++; }
+  error(e: unknown) { this.errors.push(e); }
 }
 
 let fakeActions: FakeActions;
@@ -140,6 +142,7 @@ describe('Agent', () => {
     const r = await agent.handle('x', sink);
     expect(r.stopped).toBe('error');
     expect(sink.said.at(-1)).toMatch(/sorry/i);
+    expect(sink.errors).toEqual([expect.objectContaining({ message: "overloaded" })]);
     const r2 = await agent.handle('y', sink);
     expect(r2.reply).toBe('Back.');
     expect(fake.params[1]!.messages.filter((m) => m.role === 'user')).toHaveLength(1);
