@@ -82,3 +82,16 @@ test('refilling a link field with the same text after leaving it still lists the
   expect(refOf(r.snapshot.text, /option "Acme[^"]*" \[ref=/)).not.toBe('');
   await context.close();
 });
+
+test('a navigation settles only after the code it loads: the result is the new page, not the old one', async () => {
+  const { page, context } = await crm.newPage();
+  const a = new CrmActions(page, cfg.crmBaseUrl);
+  const list = await a.open('#Account');
+  const [, name, ref] = /row: link "([^"]+)" \[ref=(e\d+)\]/.exec(list.snapshot.text)!;
+  // EspoCRM loads view code lazily with <script> tags; slow them down to widen the race.
+  await page.route(/\.js(\?|$)/, async (route) => { await new Promise((r) => setTimeout(r, 1200)); await route.continue(); });
+  const r = await a.click(ref!);
+  const heading = r.snapshot.text.split('\n').find((l) => l.startsWith('Heading:'));
+  expect(heading).toContain(name);
+  await context.close();
+});

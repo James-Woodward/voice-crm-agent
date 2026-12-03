@@ -8,12 +8,16 @@ const POLL_MS = 50;
 
 const pending = new WeakMap<Page, Set<Request>>();
 
-/** Counts the page's in-flight XHR/fetch requests. Attached once per page, on first use. */
+/**
+ * Counts the page's in-flight XHR/fetch and script requests. Scripts count because EspoCRM loads a view's
+ * code lazily before it fetches the view's data: without them a navigation looked quiet while the old page
+ * was still on screen. Attached once per page, on first use.
+ */
 function trackRequests(page: Page): Set<Request> {
   let set = pending.get(page);
   if (set) return set;
   const inflight = new Set<Request>();
-  const isApi = (r: Request) => r.resourceType() === 'xhr' || r.resourceType() === 'fetch';
+  const isApi = (r: Request) => ['xhr', 'fetch', 'script'].includes(r.resourceType());
   page.on('request', (r) => { if (isApi(r)) inflight.add(r); });
   page.on('requestfinished', (r) => inflight.delete(r));
   page.on('requestfailed', (r) => inflight.delete(r));
