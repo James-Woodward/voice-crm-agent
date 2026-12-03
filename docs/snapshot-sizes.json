@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-03",
+  "rows": [
+    {
+      "route": "#Lead/create",
+      "rawChars": 7205,
+      "compactChars": 1626,
+      "ms": 11
+    },
+    {
+      "route": "#Account",
+      "rawChars": 12944,
+      "compactChars": 1779,
+      "ms": 14
+    },
+    {
+      "route": "#Account/view/<id>",
+      "rawChars": 8671,
+      "compactChars": 1334,
+      "ms": 9
+    },
+    {
+      "route": "#Lead",
+      "rawChars": 21533,
+      "compactChars": 3926,
+      "ms": 17
+    }
+  ]
+}
