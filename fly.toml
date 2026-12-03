@@ -8,7 +8,7 @@ primary_region = "fra"
   PORT = "8080"
   DATA_DIR = "/data"
   CRM_BASE_URL = "https://demo.eu.espocrm.com/"
-  CLAUDE_MODEL = "claude-haiku-5-5"
+  AGENT_MODEL = "claude-haiku-5-5"
   BUDGET_DAILY_USD = "1"
   BUDGET_TOTAL_USD = "5"
 

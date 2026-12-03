@@ -1,6 +1,6 @@
 /**
  * Runs the five agent flows N times against the live demo and writes docs/pass-rates.json.
- *   npx tsx scripts/pass-rate.ts [N=5]          (CLAUDE_MODEL=... to compare models)
+ *   npx tsx scripts/pass-rate.ts [N=5]          (AGENT_MODEL=... to compare models)
  * Each repetition is a fresh serial run (new run id), so flows 3–5 build on that run's flow 1–2 data.
  */
 import 'dotenv/config';
@@ -59,7 +59,7 @@ const result = {
 
 const file = 'docs/pass-rates.json';
 const prev = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { results?: unknown[] }) : {};
-const results = [...((prev.results as { model: string }[] | undefined) ?? []).filter((r) => r.model !== cfg.claudeModel), result];
+const results = [...((prev.results as { model: string; effort?: string }[] | undefined) ?? []).filter((r) => r.model !== cfg.claudeModel || r.effort !== cfg.claudeEffort), result];
 writeFileSync(file, JSON.stringify({ results }, null, 2) + '\n');
 console.table(result.perFlow);
 console.log(`wrote ${file}`);

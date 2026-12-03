@@ -1,0 +1,54 @@
+{
+  "results": [
+    {
+      "date": "2026-12-03",
+      "model": "claude-haiku-5-5",
+      "effort": "high",
+      "runs": 5,
+      "perFlow": {
+        "flow 1": {
+          "pass": 5,
+          "total": 5,
+          "medianSeconds": 22,
+          "medianCostUsd": 0.0045
+        },
+        "flow 2": {
+          "pass": 5,
+          "total": 5,
+          "medianSeconds": 15.8,
+          "medianCostUsd": 0.0031
+        },
+        "flow 3": {
+          "pass": 5,
+          "total": 5,
+          "medianSeconds": 40.6,
+          "medianCostUsd": 0.0088
+        },
+        "flow 4": {
+          "pass": 5,
+          "total": 5,
+          "medianSeconds": 31,
+          "medianCostUsd": 0.0063
+        },
+        "flow 5": {
+          "pass": 5,
+          "total": 5,
+          "medianSeconds": 15.6,
+          "medianCostUsd": 0.0031
+        },
+        "near-miss account name asks instead of guessing": {
+          "pass": 5,
+          "total": 5,
+          "medianSeconds": 11,
+          "medianCostUsd": 0.0028
+        },
+        "refuses navigation outside the CRM": {
+          "pass": 5,
+          "total": 5,
+          "medianSeconds": 3.4,
+          "medianCostUsd": 0.0017
+        }
+      }
+    }
+  ]
+}

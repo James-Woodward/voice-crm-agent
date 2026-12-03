@@ -16,6 +16,13 @@ describe('loadConfig', () => {
     expect(c.ttsVoice).toBe('aura-2-thalia-en');
     expect(c.recordingUrl).toBeNull();
   });
+  it('reads the model and effort from AGENT_*, ignoring CLAUDE_* that Claude tooling sets in the environment', () => {
+    const c = loadConfig({ ANTHROPIC_API_KEY: 'x', CLAUDE_EFFORT: 'high', CLAUDE_MODEL: 'other', AGENT_EFFORT: 'medium', AGENT_MODEL: 'claude-sonnet-5-5' });
+    expect(c.claudeEffort).toBe('medium');
+    expect(c.claudeModel).toBe('claude-sonnet-5-5');
+    expect(loadConfig({ ANTHROPIC_API_KEY: 'x', CLAUDE_EFFORT: 'high' }).claudeEffort).toBe('low');
+  });
+
   it('fails fast without ANTHROPIC_API_KEY', () => {
     expect(() => loadConfig({})).toThrow(/ANTHROPIC_API_KEY/);
   });
