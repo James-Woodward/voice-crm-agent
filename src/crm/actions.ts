@@ -25,6 +25,24 @@ function oneLine(err: unknown): string {
 
 class ActionError extends Error {}
 
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+const DATE_FORMAT = String.raw`(async () => {
+  const get = async (p) => {
+    try { const r = await fetch('api/v1/' + p, { credentials: 'include' }); return r.ok ? await r.json() : {}; } catch (e) { return {}; }
+  };
+  const app = await get('App/user');
+  const settings = await get('Settings');
+  return (app && app.preferences && app.preferences.dateFormat) || settings.dateFormat || 'YYYY-MM-DD';
+})()`;
+
+/** Writes an ISO date (YYYY-MM-DD) in the CRM's date format; anything else, or a format with other tokens, is unchanged. */
+export function isoToCrmDate(text: string, format: string): string {
+  const m = ISO_DATE.exec(text.trim());
+  if (!m || !/^(YYYY|MM|DD|[^A-Za-z])+$/.test(format)) return text;
+  return format.replace(/YYYY|MM|DD/g, (t) => (t === 'YYYY' ? m[1]! : t === 'MM' ? m[2]! : m[3]!));
+}
+
 /**
  * The agent's hands on the CRM page. Every action outlines its target so viewers can follow,
  * waits for the page to settle, logs in again if the demo dropped the session, and returns a fresh
@@ -59,11 +77,31 @@ export class CrmActions {
     });
   }
 
+  /**
+   * Fills a text field. A date field takes an ISO date and gets it in the CRM's own format. A key press
+   * after the fill commits the value in widgets that only parse on key events (the date picker clears a
+   * pasted value on blur otherwise) and opens a link field's suggestions.
+   */
   async fill(ref: string, text: string): Promise<ActionResult> {
-    return this.run(`Filled ${this.describe(ref)}.`, async () => {
+    const what = this.describe(ref);
+    let written = text;
+    return this.run(`Filled ${what}.`, async () => {
       const loc = await this.target(ref);
-      await loc.fill(text, { timeout: ACTION_TIMEOUT_MS });
-    });
+      const kind = await loc
+        .evaluate((e) => {
+          const group = e.closest('.input-group');
+          return group?.querySelector('.date-picker-btn') ? 'date' : group?.querySelector('[data-action="selectLink"]') ? 'link' : 'text';
+        })
+        .catch(() => 'text');
+      if (kind === 'date') written = isoToCrmDate(text, await this.dateFormat());
+      await loc.fill(written, { timeout: ACTION_TIMEOUT_MS });
+      await loc.press('End', { timeout: ACTION_TIMEOUT_MS });
+      if (kind === 'link' && text.trim()) {
+        // The autocomplete only queries when the text changed since it last looked; ArrowDown shows it anyway.
+        const shown = await this.page.locator('.autocomplete-suggestion').first().waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false);
+        if (!shown) await loc.press('ArrowDown', { timeout: ACTION_TIMEOUT_MS });
+      }
+    }).then((r) => (r.ok && written !== text ? { ...r, message: `Filled ${what} with ${written} (${text}).` } : r));
   }
 
   async select(ref: string, option: string): Promise<ActionResult> {
@@ -85,6 +123,14 @@ export class CrmActions {
   // ---- internals ----
 
   private lastText = '';
+  private format: string | null = null;
+
+  /** The date format the CRM shows: the user's preference, else the system setting. */
+  private async dateFormat(): Promise<string> {
+    // A script string, not a function: tsx would inject its __name helper, which the page lacks.
+    this.format ??= (await this.page.evaluate(DATE_FORMAT)) as string;
+    return this.format;
+  }
 
   private async read(): Promise<PageSnapshot> {
     const s = await takeSnapshot(this.page);

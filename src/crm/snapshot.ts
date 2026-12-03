@@ -203,6 +203,11 @@ function navLine(nodes: Node[]): string {
  * `textbox "Account Name"` instead of a bare `textbox` next to a label line.
  */
 const LABEL_FIELDS = String.raw`(() => {
+  // A link field's suggestions are plain divs: make them options so they get refs and can be clicked.
+  for (const s of document.querySelectorAll('.autocomplete-suggestion')) {
+    s.setAttribute('role', 'option');
+    s.setAttribute('aria-label', s.textContent.replace(/\s+/g, ' ').trim());
+  }
   for (const cell of document.querySelectorAll('.cell[data-name]')) {
     const label = cell.querySelector('label.control-label, .control-label');
     const text = (label && label.textContent || '').replace(/[\uE000-\uF8FF*]/g, '').replace(/\s+/g, ' ').trim();

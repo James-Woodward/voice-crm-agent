@@ -39,3 +39,46 @@ test('select picks an option in an EspoCRM enum field', async () => {
   await expect(page.locator('.cell[data-name="status"]')).toContainText('In Process');
   await context.close();
 });
+
+/** The ref of the first snapshot line matching `pattern`. */
+const refOf = (text: string, pattern: RegExp) => {
+  const line = text.split('\n').find((l) => pattern.test(l));
+  return /\[ref=(e\d+)\]/.exec(line ?? '')?.[1] ?? '';
+};
+
+test('fill takes an ISO date in a date field, writes it in the CRM format and it survives blur', async () => {
+  const { page, context } = await crm.newPage();
+  const a = new CrmActions(page, cfg.crmBaseUrl);
+  const r0 = await a.open('#Task/create');
+  const r = await a.fill(refOf(r0.snapshot.text, /textbox "Date Due"/), '2026-12-04');
+  expect(r.ok).toBe(true);
+  expect(r.message).toContain('04.12.2026');
+  await page.locator('input[data-name="name"]').click();
+  await expect(page.locator('input[data-name="dateEnd"]')).toHaveValue('04.12.2026');
+  await context.close();
+});
+
+test('fill in a link field lists the suggestions as options, and clicking one links the record', async () => {
+  const { page, context } = await crm.newPage();
+  const a = new CrmActions(page, cfg.crmBaseUrl);
+  const r0 = await a.open('#Task/create');
+  const r = await a.fill(refOf(r0.snapshot.text, /textbox "Parent" /), 'Acme');
+  const option = refOf(r.snapshot.text, /option "Acme[^"]*" \[ref=/);
+  expect(option).not.toBe('');
+  const picked = await a.click(option);
+  expect(picked.ok).toBe(true);
+  await expect(page.locator('input[data-name="parentId"]')).not.toHaveValue('');
+  await context.close();
+});
+
+test('refilling a link field with the same text after leaving it still lists the suggestions', async () => {
+  const { page, context } = await crm.newPage();
+  const a = new CrmActions(page, cfg.crmBaseUrl);
+  const r0 = await a.open('#Task/create');
+  const parent = refOf(r0.snapshot.text, /textbox "Parent" /);
+  await a.fill(parent, 'Acme');
+  await a.fill(refOf(r0.snapshot.text, /textbox "Name"/), 'probe'); // leave the link field without picking
+  const r = await a.fill(parent, 'Acme');
+  expect(refOf(r.snapshot.text, /option "Acme[^"]*" \[ref=/)).not.toBe('');
+  await context.close();
+});
