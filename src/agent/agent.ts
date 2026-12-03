@@ -1,0 +1,221 @@
+import Anthropic from '@anthropic-ai/sdk';
+import type { Config } from '../config.js';
+import type { ActionResult, CrmActions } from '../crm/actions.js';
+import { SentenceChunker } from '../voice/sentences.js';
+import { systemPrompt } from './prompt.js';
+import { TOOL_INPUTS, TOOLS, type ToolName } from './tools.js';
+
+export type AgentActions = Pick<CrmActions, 'open' | 'click' | 'fill' | 'select' | 'press' | 'snapshot' | 'screenshot'>;
+
+export interface AgentSink {
+  say(text: string): void;
+  step(entry: { tool: string; input: unknown; ok: boolean; message: string }): void;
+  usage(u: Anthropic.Usage, model: string): void;
+}
+
+/** The part of `client.messages` the agent uses; tests pass a fake. */
+export interface MessagesStreamer {
+  stream(
+    params: Anthropic.MessageStreamParams,
+    options?: { signal?: AbortSignal },
+  ): { on(ev: 'text', cb: (delta: string) => void): unknown; finalMessage(): Promise<Anthropic.Message> };
+}
+
+export type AgentResult = { reply: string; toolCalls: number; stopped: 'done' | 'cap' | 'aborted' | 'error' };
+
+const MAX_TOKENS = 16_000;
+const MAX_UNPARSEABLE_RETRIES = 2;
+const APOLOGY = "Sorry, something went wrong on my side. Please try that again.";
+
+/**
+ * One visitor's agent: a manual streaming tool loop (snapshot → act → read the result) over the CRM page.
+ * Keeps the conversation across requests so follow-ups ("add her email") work.
+ */
+export class Agent {
+  private readonly actions: AgentActions;
+  private readonly client: MessagesStreamer;
+  private readonly cfg: Pick<Config, 'claudeModel' | 'claudeEffort' | 'maxToolCallsPerRequest'>;
+  private messages: Anthropic.MessageParam[] = [];
+
+  constructor(opts: { actions: AgentActions; client: MessagesStreamer; cfg: Pick<Config, 'claudeModel' | 'claudeEffort' | 'maxToolCallsPerRequest'> }) {
+    this.actions = opts.actions;
+    this.client = opts.client;
+    this.cfg = opts.cfg;
+  }
+
+  async handle(userText: string, sink: AgentSink, signal?: AbortSignal): Promise<AgentResult> {
+    const rollback = this.messages.length;
+    this.forgetOldPages();
+    const page = await this.actions.snapshot();
+    this.messages.push({ role: 'user', content: `${userText}\n\n<current_page>\n${page.snapshot.text}\n</current_page>` });
+
+    let toolCalls = 0;
+    let unparseable = 0;
+    const system = systemPrompt();
+    try {
+      for (;;) {
+        if (signal?.aborted) return this.abort(rollback, toolCalls);
+        const chunker = new SentenceChunker();
+        const stream = this.client.stream(
+          {
+            model: this.cfg.claudeModel,
+            max_tokens: MAX_TOKENS,
+            system,
+            tools: TOOLS,
+            messages: this.messages,
+            output_config: { effort: this.cfg.claudeEffort },
+            cache_control: { type: 'ephemeral' },
+          },
+          { signal },
+        );
+        stream.on('text', (delta) => chunker.push(delta).forEach((s) => sink.say(s)));
+
+        let message: Anthropic.Message;
+        try {
+          message = await stream.finalMessage();
+          unparseable = 0;
+        } catch (err) {
+          if (signal?.aborted) return this.abort(rollback, toolCalls);
+          // A tool input that could not be parsed, or a dropped connection: re-issue the turn. API errors are final.
+          if (isApiError(err) || unparseable++ >= MAX_UNPARSEABLE_RETRIES) throw err;
+          continue;
+        }
+        chunker.flush().forEach((s) => sink.say(s));
+        sink.usage(message.usage, this.cfg.claudeModel);
+
+        const text = message.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join(' ').trim();
+        const toolUses = message.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
+
+        if (message.stop_reason === 'refusal') {
+          this.messages.length = rollback;
+          return this.fail(sink, toolCalls, "Sorry, I can't help with that one.");
+        }
+        if (message.stop_reason === 'max_tokens' && toolUses.length > 0) throw new Error('tool input cut off at max_tokens');
+        if (toolUses.length === 0) {
+          this.messages.push({ role: 'assistant', content: message.content });
+          return { reply: text, toolCalls, stopped: 'done' };
+        }
+
+        this.messages.push({ role: 'assistant', content: message.content });
+        const results: Anthropic.ToolResultBlockParam[] = [];
+        let capped = false;
+        for (const use of toolUses) {
+          if (signal?.aborted) return this.abort(rollback, toolCalls);
+          if (toolCalls >= this.cfg.maxToolCallsPerRequest) {
+            capped = true;
+            results.push({ type: 'tool_result', tool_use_id: use.id, is_error: true, content: 'Step limit reached; not run.' });
+            continue;
+          }
+          toolCalls++;
+          results.push(await this.runTool(use, sink));
+        }
+        if (signal?.aborted) return this.abort(rollback, toolCalls);
+        this.messages.push({ role: 'user', content: results });
+
+        if (capped || toolCalls >= this.cfg.maxToolCallsPerRequest) {
+          const reply = `I've hit my step limit for this request — here's where I got to: ${where(results)}`;
+          this.messages.push({ role: 'assistant', content: reply });
+          sink.say(reply);
+          return { reply, toolCalls, stopped: 'cap' };
+        }
+      }
+    } catch {
+      this.messages.length = rollback;
+      return this.fail(sink, toolCalls, APOLOGY);
+    }
+  }
+
+  private async runTool(use: Anthropic.ToolUseBlock, sink: AgentSink): Promise<Anthropic.ToolResultBlockParam> {
+    const name = use.name as ToolName;
+    const schema = TOOL_INPUTS[name];
+    if (!schema) {
+      sink.step({ tool: use.name, input: use.input, ok: false, message: 'unknown tool' });
+      return { type: 'tool_result', tool_use_id: use.id, is_error: true, content: `Unknown tool ${use.name}.` };
+    }
+    const parsed = schema.safeParse(use.input);
+    if (!parsed.success) {
+      const message = `Invalid input: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'input'} ${i.message}`).join('; ')}`;
+      sink.step({ tool: name, input: use.input, ok: false, message });
+      return { type: 'tool_result', tool_use_id: use.id, is_error: true, content: JSON.stringify({ INVALID_INPUT: message, received: use.input }) };
+    }
+    const input = parsed.data as Record<string, string>;
+
+    if (name === 'say') {
+      sink.say(input.text!);
+      sink.step({ tool: name, input, ok: true, message: 'said' });
+      return { type: 'tool_result', tool_use_id: use.id, content: 'Said.' };
+    }
+    if (name === 'screenshot') {
+      const shot = await this.actions.screenshot().catch(() => null);
+      sink.step({ tool: name, input, ok: !!shot, message: shot ? 'screenshot taken' : 'screenshot failed' });
+      if (!shot) return { type: 'tool_result', tool_use_id: use.id, is_error: true, content: 'Screenshot failed.' };
+      return {
+        type: 'tool_result',
+        tool_use_id: use.id,
+        content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: shot.jpegBase64 } }],
+      };
+    }
+
+    const r: ActionResult = await this.act(name, input);
+    sink.step({ tool: name, input, ok: r.ok, message: r.message });
+    return {
+      type: 'tool_result',
+      tool_use_id: use.id,
+      ...(r.ok ? {} : { is_error: true }),
+      content: `${r.ok ? 'OK' : 'FAILED'}: ${r.message}\n\n<page>\n${r.snapshot.text}\n</page>`,
+    };
+  }
+
+  private act(name: Exclude<ToolName, 'say' | 'screenshot'>, input: Record<string, string>): Promise<ActionResult> {
+    switch (name) {
+      case 'snapshot': return this.actions.snapshot();
+      case 'open': return this.actions.open(input.route!);
+      case 'click': return this.actions.click(input.ref!);
+      case 'fill': return this.actions.fill(input.ref!, input.text!);
+      case 'select': return this.actions.select(input.ref!, input.option!);
+      case 'press': return this.actions.press(input.key!);
+    }
+  }
+
+  /**
+   * Page snapshots from earlier requests are stale and large: replace them with a marker before a new
+   * request. Snapshots inside the current request stay, so its prompt prefix is cached.
+   */
+  private forgetOldPages(): void {
+    for (const m of this.messages) {
+      if (typeof m.content === 'string') {
+        m.content = m.content.replace(/<current_page>[\s\S]*?<\/current_page>/, '<current_page>(earlier page omitted)</current_page>');
+        continue;
+      }
+      for (const b of m.content) {
+        if (b.type !== 'tool_result') continue;
+        if (typeof b.content === 'string') b.content = b.content.replace(/<page>[\s\S]*?<\/page>/, '<page>(earlier page omitted)</page>');
+        else if (Array.isArray(b.content) && b.content.some((c) => c.type === 'image')) b.content = '(earlier screenshot omitted)';
+      }
+    }
+  }
+
+  private abort(rollback: number, toolCalls: number): AgentResult {
+    this.messages.length = rollback;
+    return { reply: '', toolCalls, stopped: 'aborted' };
+  }
+
+  private fail(sink: AgentSink, toolCalls: number, reply: string): AgentResult {
+    sink.say(reply);
+    return { reply, toolCalls, stopped: 'error' };
+  }
+}
+
+function isApiError(err: unknown): boolean {
+  return err instanceof Anthropic.APIError || (typeof err === 'object' && err !== null && typeof (err as { status?: unknown }).status === 'number');
+}
+
+/** One line on the state reached, from the last page heading seen. */
+function where(results: Anthropic.ToolResultBlockParam[]): string {
+  for (let i = results.length - 1; i >= 0; i--) {
+    const c = results[i]!.content;
+    const heading = typeof c === 'string' ? c.match(/^Heading: (.+)$/m)?.[1] : undefined;
+    if (heading) return `I'm on ${heading}.`;
+  }
+  return 'the page is as you see it now.';
+}

@@ -1,0 +1,164 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type Anthropic from '@anthropic-ai/sdk';
+import { Agent, type AgentActions, type AgentSink, type MessagesStreamer } from '../../src/agent/agent.js';
+import { loadConfig } from '../../src/config.js';
+import type { ActionResult } from '../../src/crm/actions.js';
+
+const cfg = loadConfig({ ANTHROPIC_API_KEY: 'x' });
+let n = 0;
+const usage = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Usage;
+const msg = (content: Anthropic.ContentBlock[], stop: Anthropic.StopReason): Anthropic.Message =>
+  ({ id: `m${n++}`, type: 'message', role: 'assistant', model: cfg.claudeModel, content, stop_reason: stop, stop_sequence: null, usage }) as Anthropic.Message;
+const toolUse = (name: string, input: unknown, text = '') =>
+  msg([...(text ? [{ type: 'text', text, citations: null } as Anthropic.TextBlock] : []), { type: 'tool_use', id: `t${n++}`, name, input } as Anthropic.ToolUseBlock], 'tool_use');
+const endTurn = (text: string) => msg([{ type: 'text', text, citations: null } as Anthropic.TextBlock], 'end_turn');
+
+class FakeStreamer implements MessagesStreamer {
+  params: Anthropic.MessageStreamParams[] = [];
+  constructor(private script: (Anthropic.Message | Error)[]) {}
+  stream(params: Anthropic.MessageStreamParams) {
+    this.params.push(structuredClone(params));
+    const next = this.script.shift() ?? endTurn('(script ended)');
+    const listeners: ((d: string) => void)[] = [];
+    return {
+      on: (_ev: 'text', cb: (d: string) => void) => { listeners.push(cb); },
+      finalMessage: async () => {
+        if (next instanceof Error) throw next;
+        for (const b of next.content) if (b.type === 'text') listeners.forEach((l) => l(b.text));
+        return next;
+      },
+    };
+  }
+  /** The i-th tool_result block sent back to the model, across all requests. */
+  lastToolResult(i: number): Anthropic.ToolResultBlockParam {
+    const last = this.params[this.params.length - 1]!;
+    const results = last.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === 'tool_result');
+    return results[i] as Anthropic.ToolResultBlockParam;
+  }
+}
+
+const snap = { route: '#Lead', title: 'Leads', text: 'Route: #Lead\nPage:\n- heading "Leads"', chars: 30 };
+class FakeActions implements AgentActions {
+  calls: unknown[][] = [];
+  private r = (ok = true): Promise<ActionResult> => Promise.resolve({ ok, message: ok ? 'done' : 'failed', snapshot: snap });
+  open(route: string) { this.calls.push(['open', route]); return this.r(); }
+  click(ref: string) { this.calls.push(['click', ref]); return this.r(); }
+  fill(ref: string, text: string) { this.calls.push(['fill', ref, text]); return this.r(); }
+  select(ref: string, option: string) { this.calls.push(['select', ref, option]); return this.r(); }
+  press(key: string) { this.calls.push(['press', key]); return this.r(); }
+  snapshot() { return this.r(); } // reading the page is not an action; not recorded
+  screenshot() { this.calls.push(['screenshot']); return Promise.resolve({ jpegBase64: 'AAAA' }); }
+}
+
+class Sink implements AgentSink {
+  said: string[] = [];
+  steps: { tool: string; ok: boolean }[] = [];
+  costs = 0;
+  say(t: string) { this.said.push(t); }
+  step(e: { tool: string; ok: boolean }) { this.steps.push(e); }
+  usage() { this.costs++; }
+}
+
+let fakeActions: FakeActions;
+let sink: Sink;
+beforeEach(() => { fakeActions = new FakeActions(); sink = new Sink(); });
+
+describe('Agent', () => {
+  it('runs tools until end_turn and returns the final text', async () => {
+    const fake = new FakeStreamer([toolUse('open', { route: '#Lead/create' }), endTurn('Lead created.')]);
+    const r = await new Agent({ actions: fakeActions, client: fake, cfg }).handle('create a lead', sink);
+    expect(fakeActions.calls).toEqual([['open', '#Lead/create']]);
+    expect(r).toMatchObject({ reply: 'Lead created.', toolCalls: 1, stopped: 'done' });
+    expect(sink.steps).toEqual([expect.objectContaining({ tool: 'open', ok: true })]);
+    expect(sink.costs).toBe(2);
+  });
+
+  it('stops at the tool-call cap', async () => {
+    const fake = new FakeStreamer(Array.from({ length: 25 }, () => toolUse('snapshot', {})));
+    const r = await new Agent({ actions: fakeActions, client: fake, cfg: { ...cfg, maxToolCallsPerRequest: 20 } }).handle('x', sink);
+    expect(r.stopped).toBe('cap');
+    expect(r.toolCalls).toBe(20);
+    expect(r.reply).toMatch(/step limit/);
+    expect(fake.params).toHaveLength(20);
+  });
+
+  it('returns invalid tool input as an error result, not a crash', async () => {
+    const fake = new FakeStreamer([toolUse('click', { nope: 1 }), endTurn('Sorry.')]);
+    const r = await new Agent({ actions: fakeActions, client: fake, cfg }).handle('x', sink);
+    expect(fake.lastToolResult(0)).toMatchObject({ is_error: true });
+    expect(fakeActions.calls).toEqual([]);
+    expect(r.stopped).toBe('done');
+  });
+
+  it('say tool speaks without ending the turn', async () => {
+    const fake = new FakeStreamer([toolUse('say', { text: 'Opening Leads.' }), endTurn('Done.')]);
+    await new Agent({ actions: fakeActions, client: fake, cfg }).handle('x', sink);
+    expect(sink.said).toEqual(['Opening Leads.', 'Done.']);
+  });
+
+  it('speaks streamed text that precedes a tool call', async () => {
+    const fake = new FakeStreamer([toolUse('open', { route: '#Lead' }, 'Opening Leads. '), endTurn('Here they are.')]);
+    await new Agent({ actions: fakeActions, client: fake, cfg }).handle('x', sink);
+    expect(sink.said).toEqual(['Opening Leads.', 'Here they are.']);
+  });
+
+  it('sends model, effort and caching per spec', async () => {
+    const fake = new FakeStreamer([endTurn('hi')]);
+    await new Agent({ actions: fakeActions, client: fake, cfg }).handle('x', sink);
+    expect(fake.params[0]).toMatchObject({ model: 'claude-haiku-5-5', output_config: { effort: 'low' }, cache_control: { type: 'ephemeral' }, max_tokens: 16000 });
+    expect(fake.params[0]!.tool_choice).toBeUndefined();
+    expect(fake.params[0]!.thinking).toBeUndefined();
+    for (const t of fake.params[0]!.tools as Anthropic.Tool[]) expect(t).toMatchObject({ strict: true, eager_input_streaming: true });
+  });
+
+  it('includes the current page with the user request', async () => {
+    const fake = new FakeStreamer([endTurn('hi')]);
+    await new Agent({ actions: fakeActions, client: fake, cfg }).handle('open leads', sink);
+    expect(JSON.stringify(fake.params[0]!.messages[0])).toContain('Route: #Lead');
+  });
+
+  it('keeps the conversation across requests so follow-ups work', async () => {
+    const fake = new FakeStreamer([endTurn('Lead created.'), endTurn('Email added.')]);
+    const agent = new Agent({ actions: fakeActions, client: fake, cfg });
+    await agent.handle('create a lead for Anna', sink);
+    await agent.handle('add her email', sink);
+    const second = JSON.stringify(fake.params[1]!.messages);
+    expect(second).toContain('create a lead for Anna');
+    expect(second).toContain('Lead created.');
+  });
+
+  it('runs no tools when the model refuses', async () => {
+    const fake = new FakeStreamer([msg([{ type: 'tool_use', id: 'tx', name: 'open', input: { route: '#Lead' } } as Anthropic.ToolUseBlock], 'refusal')]);
+    const r = await new Agent({ actions: fakeActions, client: fake, cfg }).handle('x', sink);
+    expect(fakeActions.calls).toEqual([]);
+    expect(r.stopped).toBe('error');
+  });
+
+  it('turns an API error into a short spoken apology and stays usable', async () => {
+    const fake = new FakeStreamer([Object.assign(new Error('overloaded'), { status: 529 }), endTurn('Back.')]);
+    const agent = new Agent({ actions: fakeActions, client: fake, cfg });
+    const r = await agent.handle('x', sink);
+    expect(r.stopped).toBe('error');
+    expect(sink.said.at(-1)).toMatch(/sorry/i);
+    const r2 = await agent.handle('y', sink);
+    expect(r2.reply).toBe('Back.');
+    expect(fake.params[1]!.messages.filter((m) => m.role === 'user')).toHaveLength(1);
+  });
+
+  it('stops when aborted and leaves no half-finished turn behind', async () => {
+    const ctrl = new AbortController();
+    const fake = new FakeStreamer([toolUse('open', { route: '#Lead' }), endTurn('never')]);
+    class AbortingActions extends FakeActions { override open(r: string) { ctrl.abort(); return super.open(r); } }
+    const agent = new Agent({ actions: new AbortingActions(), client: fake, cfg });
+    const r = await agent.handle('x', sink, ctrl.signal);
+    expect(r.stopped).toBe('aborted');
+    expect(fake.params).toHaveLength(1);
+  });
+
+  it('returns the screenshot as an image block', async () => {
+    const fake = new FakeStreamer([toolUse('screenshot', {}), endTurn('I see it.')]);
+    await new Agent({ actions: fakeActions, client: fake, cfg }).handle('x', sink);
+    const res = fake.lastToolResult(0);
+    expect(JSON.stringify(res.content)).toContain('"type":"image"');
+  });
+});
