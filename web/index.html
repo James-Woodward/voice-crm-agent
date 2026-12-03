@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice CRM Agent</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Voice CRM Agent <span>· drives the live EspoCRM demo</span></h1>
+    <details class="help">
+      <summary aria-label="Help">?</summary>
+      <p>Hold the talk button (or the space bar) and ask for something in the CRM, or type it. The agent reads the page, acts in its own browser on the server, and tells you what it did. The live view on the left is that browser; it is watch-only.</p>
+      <p>The EspoCRM demo is shared with other people, so records may change while you watch.</p>
+    </details>
+  </header>
+
+  <section id="start-screen" class="start">
+    <div class="card">
+      <p><strong>Talk to an agent that operates a real CRM.</strong> It reads the EspoCRM page, clicks and types in its own browser, and answers out loud.</p>
+      <p>Starting opens that browser on the server (a few seconds) and asks for your microphone. You can also just type.</p>
+      <button id="start" class="primary" type="button">Start</button>
+    </div>
+  </section>
+
+  <main class="layout" id="app" hidden>
+    <section class="live">
+      <img data-testid="live-view" id="live" alt="Live view of the agent's browser" />
+      <div class="live-placeholder" id="live-placeholder">Starting the agent’s browser…</div>
+    </section>
+    <aside class="side">
+      <h2>Transcript</h2>
+      <ol data-testid="transcript" id="transcript" class="transcript" aria-live="polite"></ol>
+      <details class="steps">
+        <summary>Step log</summary>
+        <ol data-testid="step-log" id="steps"></ol>
+      </details>
+    </aside>
+  </main>
+
+  <footer class="controls" id="controls" hidden>
+    <div class="row">
+      <button id="ptt" class="ptt" type="button" aria-pressed="false"><span class="dot"></span> Hold to talk</button>
+      <form id="text-form" class="text-form">
+        <input id="text" type="text" placeholder="or type a request" autocomplete="off" maxlength="500">
+        <button type="submit">Send</button>
+      </form>
+    </div>
+    <div class="examples" data-testid="examples" id="examples">
+      <span>Try:</span>
+    </div>
+    <p class="status" data-testid="status" id="status" role="status"></p>
+  </footer>
+
+  <script type="module" src="dist/main.js"></script>
+</body>
+</html>

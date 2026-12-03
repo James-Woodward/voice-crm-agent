@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   reporter: [['list']],
+  globalSetup: './tests/global-setup.ts',
   projects: [
     { name: 'browser', testDir: 'tests/browser', timeout: 30_000 },
     {

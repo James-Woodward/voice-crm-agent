@@ -53,14 +53,14 @@ export class CrmActions {
   }
 
   async click(ref: string): Promise<ActionResult> {
-    return this.run(`Clicked ${ref}.`, async () => {
+    return this.run(`Clicked ${this.describe(ref)}.`, async () => {
       const loc = await this.target(ref);
       await loc.click({ timeout: ACTION_TIMEOUT_MS });
     });
   }
 
   async fill(ref: string, text: string): Promise<ActionResult> {
-    return this.run(`Filled ${ref}.`, async () => {
+    return this.run(`Filled ${this.describe(ref)}.`, async () => {
       const loc = await this.target(ref);
       await loc.fill(text, { timeout: ACTION_TIMEOUT_MS });
     });
@@ -68,10 +68,11 @@ export class CrmActions {
 
   async select(ref: string, option: string): Promise<ActionResult> {
     let chosen = option;
-    return this.run(`Selected "${option}" in ${ref}.`, async () => {
+    const what = this.describe(ref);
+    return this.run(`Selected "${option}" in ${what}.`, async () => {
       const loc = await this.target(ref);
       chosen = await this.chooseOption(loc, option);
-    }).then((r) => (r.ok ? { ...r, message: `Selected "${chosen}" in ${ref}.` } : r));
+    }).then((r) => (r.ok ? { ...r, message: `Selected "${chosen}" in ${what}.` } : r));
   }
 
   async press(key: string): Promise<ActionResult> {
@@ -83,8 +84,19 @@ export class CrmActions {
 
   // ---- internals ----
 
+  private lastText = '';
+
   private async read(): Promise<PageSnapshot> {
-    return takeSnapshot(this.page);
+    const s = await takeSnapshot(this.page);
+    this.lastText = s.text;
+    return s;
+  }
+
+  /** The element's role and name from the latest snapshot, e.g. 'button "Save"'; the bare ref if unknown. */
+  private describe(ref: string): string {
+    if (!REF.test(ref)) return ref;
+    const m = this.lastText.match(new RegExp(String.raw`([a-z]+(?: "(?:[^"\\]|\\.)*")?)(?: \[(?!ref=)[^\]]*\])* \[ref=${ref}\]`));
+    return m?.[1] ?? ref;
   }
 
   private async fail(message: string): Promise<ActionResult> {

@@ -62,3 +62,12 @@ test('click outlines the target while acting', async ({ page }) => {
   await actions.click(ref);
   await outlined;
 });
+
+test('action messages name the element acted on', async ({ page }) => {
+  await page.setContent(fixture('lead-create.html'));
+  const actions = new CrmActions(page, 'about:blank');
+  const s = await actions.snapshot();
+  const ref = s.snapshot.text.match(/textbox "Last Name" \[ref=(e\d+)\]/)![1]!;
+  const r = await actions.fill(ref, 'Schmidt');
+  expect(r.message).toBe('Filled textbox "Last Name".');
+});

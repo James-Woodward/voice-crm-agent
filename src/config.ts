@@ -19,7 +19,7 @@ const schema = z.object({
   CLAUDE_MODEL: z.string().default('claude-haiku-5-5'),
   CLAUDE_EFFORT: z.enum(['low', 'medium', 'high']).default('low'),
   ACCESS_TOKEN: optionalString,
-  PORT: int(8080),
+  PORT: z.coerce.number().int().min(0).max(65535).default(8080), // 0 = any free port (tests)
   DATA_DIR: z.string().default('./data'),
   BUDGET_DAILY_USD: num(1),
   BUDGET_TOTAL_USD: num(5),
@@ -30,6 +30,7 @@ const schema = z.object({
   MAX_REQUESTS_PER_SESSION: int(30),
   MAX_TOOL_CALLS_PER_REQUEST: int(20),
   TTS_VOICE: z.string().default('aura-2-thalia-en'),
+  RECORDING_URL: optionalString,
 });
 
 export type Config = {
@@ -50,6 +51,7 @@ export type Config = {
   maxRequestsPerSession: number;
   maxToolCallsPerRequest: number;
   ttsVoice: string;
+  recordingUrl: string | null;
 };
 
 /** Reads settings from the environment. Empty strings count as unset. Throws on the first invalid setting. */
@@ -80,5 +82,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxRequestsPerSession: e.MAX_REQUESTS_PER_SESSION,
     maxToolCallsPerRequest: e.MAX_TOOL_CALLS_PER_REQUEST,
     ttsVoice: e.TTS_VOICE,
+    recordingUrl: e.RECORDING_URL,
   };
 }

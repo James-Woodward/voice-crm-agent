@@ -14,6 +14,7 @@ describe('loadConfig', () => {
     expect(c.deepgramApiKey).toBeNull();
     expect(c.port).toBe(8080);
     expect(c.ttsVoice).toBe('aura-2-thalia-en');
+    expect(c.recordingUrl).toBeNull();
   });
   it('fails fast without ANTHROPIC_API_KEY', () => {
     expect(() => loadConfig({})).toThrow(/ANTHROPIC_API_KEY/);
