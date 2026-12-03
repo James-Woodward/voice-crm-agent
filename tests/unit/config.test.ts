@@ -6,7 +6,7 @@ describe('loadConfig', () => {
     const c = loadConfig({ ANTHROPIC_API_KEY: 'x' });
     expect(c.crmBaseUrl).toBe('https://demo.eu.espocrm.com/');
     expect(c.claudeModel).toBe('claude-haiku-5-5');
-    expect(c.claudeEffort).toBe('low');
+    expect(c.claudeEffort).toBe('high');
     expect([c.budgetDailyUsd, c.budgetTotalUsd]).toEqual([1, 5]);
     expect([c.maxSessions, c.perIpDaily, c.maxRequestsPerSession, c.maxToolCallsPerRequest]).toEqual([3, 5, 30, 20]);
     expect([c.idleTimeoutMs, c.hardCapMs]).toEqual([180_000, 600_000]);
@@ -20,7 +20,7 @@ describe('loadConfig', () => {
     const c = loadConfig({ ANTHROPIC_API_KEY: 'x', CLAUDE_EFFORT: 'high', CLAUDE_MODEL: 'other', AGENT_EFFORT: 'medium', AGENT_MODEL: 'claude-sonnet-5-5' });
     expect(c.claudeEffort).toBe('medium');
     expect(c.claudeModel).toBe('claude-sonnet-5-5');
-    expect(loadConfig({ ANTHROPIC_API_KEY: 'x', CLAUDE_EFFORT: 'high' }).claudeEffort).toBe('low');
+    expect(loadConfig({ ANTHROPIC_API_KEY: 'x', CLAUDE_EFFORT: 'low' }).claudeEffort).toBe('high');
   });
 
   it('fails fast without ANTHROPIC_API_KEY', () => {

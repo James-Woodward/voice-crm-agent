@@ -107,7 +107,7 @@ describe('Agent', () => {
   it('sends model, effort and caching per spec', async () => {
     const fake = new FakeStreamer([endTurn('hi')]);
     await new Agent({ actions: fakeActions, client: fake, cfg }).handle('x', sink);
-    expect(fake.params[0]).toMatchObject({ model: 'claude-haiku-5-5', output_config: { effort: 'low' }, cache_control: { type: 'ephemeral' }, max_tokens: 16000 });
+    expect(fake.params[0]).toMatchObject({ model: 'claude-haiku-5-5', output_config: { effort: 'high' }, cache_control: { type: 'ephemeral' }, max_tokens: 16000 });
     expect(fake.params[0]!.tool_choice).toBeUndefined();
     expect(fake.params[0]!.thinking).toBeUndefined();
     for (const t of fake.params[0]!.tools as Anthropic.Tool[]) expect(t).toMatchObject({ strict: true, eager_input_streaming: true });

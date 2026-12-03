@@ -38,10 +38,17 @@ test('unlabelled form fields get their field label as name', async ({ page }) =>
   expect(s.text).toMatch(/textbox "Email" \[ref=e\d+\]/);
 });
 
+test('a dropdown field shows as a combobox, not a textbox, so it gets the select tool', async ({ page }) => {
+  await page.setContent(fixture('lead-create.html'));
+  const s = await takeSnapshot(page);
+  expect(s.text).toMatch(/combobox "Status" \[ref=e\d+\]/);
+  expect(s.text).not.toMatch(/textbox "Status"/);
+});
+
 test('a sub-field of a grouped field is named after itself, not the group', async ({ page }) => {
   await page.setContent(fixture('lead-create.html'));
   const s = await takeSnapshot(page);
-  expect(s.text).toMatch(/textbox "Salutation" \[ref=e\d+\]/);
+  expect(s.text).toMatch(/combobox "Salutation" \[ref=e\d+\]/);
   expect(s.text).not.toMatch(/textbox "Name" \[ref/);
 });
 

@@ -226,6 +226,8 @@ const LABEL_FIELDS = String.raw`(() => {
         ? own.replace(/Name$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
         : '';
       el.setAttribute('aria-label', sub || text);
+      // A selectize dropdown's search input reads as a textbox; call it what it is so it gets the select tool.
+      if (sz) el.setAttribute('role', 'combobox');
     }
   }
 })()`;

@@ -17,7 +17,7 @@ const schema = z.object({
   ANTHROPIC_API_KEY: z.string({ error: 'ANTHROPIC_API_KEY is required' }).min(1, 'ANTHROPIC_API_KEY is required'),
   DEEPGRAM_API_KEY: optionalString,
   AGENT_MODEL: z.string().default('claude-haiku-5-5'),
-  AGENT_EFFORT: z.enum(['low', 'medium', 'high']).default('low'),
+  AGENT_EFFORT: z.enum(['low', 'medium', 'high']).default('high'),
   ACCESS_TOKEN: optionalString,
   PORT: z.coerce.number().int().min(0).max(65535).default(8080), // 0 = any free port (tests)
   DATA_DIR: z.string().default('./data'),
