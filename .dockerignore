@@ -1,0 +1,14 @@
+node_modules
+dist
+web/dist
+data
+.env
+.env.*
+!.env.example
+.git
+.superpowers
+test-results
+playwright-report
+docs
+tests
+scripts

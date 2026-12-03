@@ -6,3 +6,4 @@ web/dist/
 test-results/
 playwright-report/
 .superpowers/
+docs/.technical-notes.html

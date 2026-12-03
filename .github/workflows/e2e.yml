@@ -1,0 +1,35 @@
+name: e2e
+# Runs the live-demo suite (real EspoCRM demo + real Claude). Manual only: it costs a few cents per run.
+on:
+  workflow_dispatch:
+    inputs:
+      grep:
+        description: Only tests whose title matches (optional)
+        required: false
+        default: ''
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Live suite
+        env:
+          GREP: ${{ inputs.grep }} # passed via env, never interpolated into the script
+        run: npm run test:e2e -- ${GREP:+--grep "$GREP"}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7

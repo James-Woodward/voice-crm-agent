@@ -1,0 +1,40 @@
+# Fly.io config. Set `app` to your app name (fly launch --no-deploy picks one).
+app = "voice-crm-agent"
+primary_region = "fra"
+
+[build]
+
+[env]
+  PORT = "8080"
+  DATA_DIR = "/data"
+  CRM_BASE_URL = "https://demo.eu.espocrm.com/"
+  CLAUDE_MODEL = "claude-haiku-5-5"
+  BUDGET_DAILY_USD = "1"
+  BUDGET_TOTAL_USD = "5"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 20
+    hard_limit = 40
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "2048mb"
+
+[mounts]
+  source = "voice_crm_data"
+  destination = "/data"
+  initial_size = "1gb"
