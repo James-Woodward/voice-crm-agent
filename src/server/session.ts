@@ -9,6 +9,9 @@ import type { BudgetGuard } from './budget.js';
 import type { SessionLimiter } from './limits.js';
 import { parseClientMsg, type ClientMsg, type ServerMsg } from './protocol.js';
 import { startScreencast } from './screencast.js';
+import { VoiceChannel } from '../voice/channel.js';
+import { DeepgramStt } from '../voice/stt.js';
+import { synthesize } from '../voice/tts.js';
 
 /** What a session needs from an agent: the real Agent and the test FakeAgent both fit. */
 export type SessionAgent = { handle(userText: string, sink: AgentSink, signal?: AbortSignal): Promise<AgentResult> };
@@ -51,10 +54,14 @@ export class VisitorSession {
   private requests = 0;
   private idleTimer: NodeJS.Timeout | null = null;
   private hardTimer: NodeJS.Timeout | null = null;
+  private voice: VoiceChannel | null = null;
 
   constructor(private readonly d: SessionDeps) {
     d.ws.on('message', (data, isBinary) => {
-      if (isBinary) return; // audio frames: handled by the voice layer
+      if (isBinary) {
+        this.voice?.audio(Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer));
+        return;
+      }
       const msg = parseClientMsg(String(data));
       if (msg) void this.onMessage(msg);
     });
@@ -77,8 +84,12 @@ export class VisitorSession {
     switch (msg.t) {
       case 'start': return this.start();
       case 'text': return this.request(msg.text);
-      case 'interrupt': this.running?.abort(); return;
-      default: return;
+      case 'interrupt': return this.interrupt();
+      case 'ptt-start':
+        if (this.state !== 'ready') return;
+        this.interrupt(); // talking over the agent stops it (barge-in)
+        return this.voice?.pttStart();
+      case 'ptt-end': return this.voice?.pttEnd();
     }
   }
 
@@ -103,8 +114,10 @@ export class VisitorSession {
       const first = await page.screenshot({ type: 'jpeg', quality: 60 }).catch(() => null);
       if (first) this.send({ t: 'frame', jpeg: first.toString('base64') });
       this.agent = this.d.makeAgent(new CrmActions(page, cfg.crmBaseUrl));
+      this.voice = this.makeVoice();
       this.state = 'ready';
       this.send({ t: 'state', state: 'ready', message: 'Ready. Hold to talk, or type a request.' });
+      this.voice.announce();
       this.touch();
       this.hardTimer = setTimeout(() => void this.end(MESSAGES.hardCap), cfg.hardCapMs);
       this.d.log?.(`session start ip=${ip}`);
@@ -140,6 +153,7 @@ export class VisitorSession {
     this.touch();
     const ctrl = new AbortController();
     this.running = ctrl;
+    this.voice?.requestStarted();
     const sink: AgentSink = {
       say: (t) => this.onSay(t),
       step: (s) => this.send({ t: 'step', tool: s.tool, summary: summarize(s.tool, s.input, s.message, s.ok), ok: s.ok }),
@@ -153,6 +167,7 @@ export class VisitorSession {
       this.d.log?.(`request failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       this.running = null;
+      this.voice?.requestEnded();
       this.send({ t: 'thinking', on: false });
       this.touch();
     }
@@ -161,6 +176,26 @@ export class VisitorSession {
   /** Each spoken sentence goes to the transcript (and, with voice on, to speech). */
   protected onSay(text: string): void {
     this.send({ t: 'agent', text });
+    this.voice?.say(text);
+  }
+
+  private interrupt(): void {
+    this.running?.abort();
+    this.voice?.interrupt();
+  }
+
+  private makeVoice(): VoiceChannel {
+    const key = this.d.cfg.deepgramApiKey;
+    return new VoiceChannel({
+      makeStt: key ? () => new DeepgramStt(key) : null,
+      synth: key ? (text) => synthesize(text, key, this.d.cfg.ttsVoice) : null,
+      send: (m) => this.send(m),
+      sendAudio: (mp3) => {
+        if (this.d.ws.readyState === this.d.ws.OPEN) this.d.ws.send(mp3, { binary: true });
+      },
+      onFinalTranscript: (text) => void this.request(text),
+      addCost: (usd) => this.d.budget.add(usd),
+    });
   }
 
   private touch(): void {
@@ -180,6 +215,7 @@ export class VisitorSession {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     if (this.hardTimer) clearTimeout(this.hardTimer);
     this.running?.abort();
+    this.voice?.close();
     if (wasOpen) this.send({ t: 'state', state: 'ended', message: message ?? 'Session ended.' });
     const stop = this.stopScreencast;
     const context = this.context;

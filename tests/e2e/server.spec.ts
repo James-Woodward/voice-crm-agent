@@ -84,3 +84,17 @@ test('an idle session ends and frees its slot', async () => {
     await s.close();
   }
 });
+
+test('without a Deepgram key the session announces text mode and push-to-talk is harmless', async () => {
+  const ws = await openWs(`${srv.wsUrl}/ws?k=${KEY}`);
+  ws.send(JSON.stringify({ t: 'start' }));
+  await waitFor(ws, (m) => m.t === 'state' && m.state === 'ready');
+  await waitFor(ws, (m) => m.t === 'voice-mode' && m.mode === 'text', 3000);
+  ws.send(JSON.stringify({ t: 'ptt-start' }));
+  ws.send(Buffer.alloc(640));
+  ws.send(JSON.stringify({ t: 'ptt-end' }));
+  ws.send(JSON.stringify({ t: 'text', text: 'open leads' }));
+  await waitFor(ws, (m) => m.t === 'agent' && m.text === 'Fake reply.');
+  ws.close();
+  await expect.poll(() => srv.hooks.openContexts()).toBe(0);
+});

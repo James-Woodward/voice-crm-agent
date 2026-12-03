@@ -1,0 +1,130 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EventEmitter } from 'node:events';
+import type { ServerMsg } from '../../src/server/protocol.js';
+import { VoiceChannel, type SttLike } from '../../src/voice/channel.js';
+
+class FakeStt extends EventEmitter implements SttLike {
+  audioSeconds = 2;
+  sent: Buffer[] = [];
+  constructor(private readonly opts: { failStart?: boolean; transcript?: string } = {}) { super(); }
+  async start() { if (this.opts.failStart) throw new Error('401 Unauthorized'); }
+  send(b: Buffer) { this.sent.push(b); }
+  async finish() { return this.opts.transcript ?? 'create a lead for Anna'; }
+  close() {}
+}
+
+function setup(over: { stt?: FakeStt | null; synth?: (t: string) => Promise<Buffer> } = {}) {
+  const msgs: ServerMsg[] = [];
+  const audio: string[] = [];
+  const finals: string[] = [];
+  const synthCalls: string[] = [];
+  let cost = 0;
+  const stt = over.stt === undefined ? new FakeStt() : over.stt;
+  const ch = new VoiceChannel({
+    makeStt: stt ? () => stt : null,
+    synth: over.synth ?? (async (t) => { synthCalls.push(t); return Buffer.from(`mp3:${t}`); }),
+    send: (m) => msgs.push(m),
+    sendAudio: (b) => audio.push(b.toString()),
+    onFinalTranscript: (t) => finals.push(t),
+    addCost: (usd) => { cost += usd; },
+  });
+  return { ch, msgs, audio, finals, synthCalls, stt, cost: () => cost };
+}
+
+const flush = () => vi.advanceTimersByTimeAsync(0);
+
+describe('VoiceChannel', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('plays the acknowledgement only when the agent is silent for 1.5 s', async () => {
+    const silent = setup();
+    silent.ch.requestStarted();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(silent.synthCalls).toEqual(['Okay, on it.']);
+    expect(silent.audio).toEqual(['mp3:Okay, on it.']);
+
+    const quick = setup();
+    quick.ch.requestStarted();
+    await vi.advanceTimersByTimeAsync(1000);
+    quick.ch.say('Opening Leads.');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(quick.synthCalls).toEqual(['Opening Leads.']);
+  });
+
+  it('acknowledges at most once per request', async () => {
+    const s = setup();
+    s.ch.requestStarted();
+    await vi.advanceTimersByTimeAsync(5000);
+    s.ch.requestEnded();
+    expect(s.synthCalls).toEqual(['Okay, on it.']);
+  });
+
+  it('sends spoken sentences in order even when synthesis finishes out of order', async () => {
+    const delays: Record<string, number> = { 'First.': 300, 'Second.': 10 };
+    const s = setup({ synth: (t) => new Promise((r) => setTimeout(() => r(Buffer.from(t)), delays[t] ?? 0)) });
+    s.ch.say('First.');
+    s.ch.say('Second.');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(s.audio).toEqual(['First.', 'Second.']);
+  });
+
+  it('interrupt drops queued speech', async () => {
+    const s = setup({ synth: (t) => new Promise((r) => setTimeout(() => r(Buffer.from(t)), 100)) });
+    s.ch.say('First.');
+    s.ch.say('Second.');
+    s.ch.interrupt();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(s.audio).toEqual([]);
+  });
+
+  it('push-to-talk streams audio and hands the final transcript on', async () => {
+    const s = setup();
+    await s.ch.pttStart();
+    s.ch.audio(Buffer.alloc(640));
+    s.stt!.emit('interim', 'create a lead');
+    await s.ch.pttEnd();
+    expect(s.stt!.sent).toHaveLength(1);
+    expect(s.msgs).toContainEqual({ t: 'user', text: 'create a lead', final: false });
+    expect(s.finals).toEqual(['create a lead for Anna']);
+    expect(s.cost()).toBeCloseTo((2 / 60) * 0.0077);
+  });
+
+  it('an empty transcript asks the user to try again instead of running the agent', async () => {
+    const s = setup({ stt: new FakeStt({ transcript: '  ' }) });
+    await s.ch.pttStart();
+    await s.ch.pttEnd();
+    expect(s.finals).toEqual([]);
+    expect(s.msgs).toContainEqual(expect.objectContaining({ t: 'error', message: expect.stringMatching(/didn.t catch/i) }));
+  });
+
+  it('falls back to text mode when Deepgram rejects the key', async () => {
+    const s = setup({ stt: new FakeStt({ failStart: true }) });
+    await s.ch.pttStart();
+    expect(s.msgs).toContainEqual({ t: 'voice-mode', mode: 'text' });
+    expect(s.ch.mode).toBe('text');
+    s.ch.say('Hello.');
+    await flush();
+    expect(s.audio).toEqual([]);
+  });
+
+  it('falls back to text mode when speech synthesis fails', async () => {
+    const s = setup({ synth: async () => { throw new Error('HTTP 402'); } });
+    s.ch.say('Hello.');
+    await flush();
+    expect(s.msgs).toContainEqual({ t: 'voice-mode', mode: 'text' });
+  });
+
+  it('without a Deepgram key the channel is text-only from the start', () => {
+    const s = setup({ stt: null });
+    s.ch.announce();
+    expect(s.msgs).toEqual([{ t: 'voice-mode', mode: 'text' }]);
+  });
+
+  it('adds speech synthesis cost per character', async () => {
+    const s = setup();
+    s.ch.say('x'.repeat(1000));
+    await flush();
+    expect(s.cost()).toBeCloseTo(0.03);
+  });
+});

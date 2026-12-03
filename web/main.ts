@@ -1,4 +1,5 @@
 import type { ClientMsg, ServerMsg } from '../src/server/protocol.js';
+import { createVoice } from './audio.js';
 
 const EXAMPLES = [
   'Create a lead for Anna Schmidt at Acme',
@@ -88,6 +89,7 @@ function onMessage(msg: ServerMsg): void {
       showUserText(msg.text, msg.final);
       break;
     case 'agent':
+      voice.onAgentText(msg.text);
       if (!agentLine) agentLine = addLine('agent', msg.text);
       else agentLine.querySelector('.text')!.textContent += ` ${msg.text}`;
       transcript.scrollTop = transcript.scrollHeight;
@@ -114,6 +116,7 @@ function onMessage(msg: ServerMsg): void {
 }
 
 function start(): void {
+  voice.unlock();
   startScreen.hidden = true;
   app.hidden = false;
   controls.hidden = false;
@@ -146,39 +149,16 @@ function sendText(text: string): void {
   send({ t: 'text', text: t });
 }
 
-/**
- * Voice hooks. The default does push-to-talk permission handling only; web/audio.ts replaces it with
- * microphone streaming and speech playback.
- */
-export type Voice = {
-  pressTalk(): Promise<void>;
-  releaseTalk(): void;
-  onAudio(buf: ArrayBuffer): void;
-  onVoiceMode(mode: 'deepgram' | 'browser' | 'text'): void;
-  stopPlayback(): void;
-};
-
-let voice: Voice = {
-  async pressTalk() {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((t) => t.stop());
-      setStatus('Voice is not available in this build — type your request.', { warn: true });
-    } catch {
-      setStatus('Microphone not available — type your request instead.', { warn: true });
-    }
+const voice = createVoice({
+  send,
+  sendAudio: (buf) => {
+    if (ws?.readyState === WebSocket.OPEN) ws.send(buf);
   },
-  releaseTalk() {},
-  onAudio() {},
-  onVoiceMode() {},
-  stopPlayback() {},
-};
+  setStatus,
+  isThinking: () => document.body.classList.contains('thinking'),
+});
 
-export function installVoice(v: Voice): void {
-  voice = v;
-}
 
-export const ui = { send, setStatus, isReady: () => ready };
 
 // ---- wiring ----
 
