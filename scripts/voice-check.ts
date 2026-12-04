@@ -29,7 +29,8 @@ const cfg = loadConfig({ ...process.env, ACCESS_TOKEN: 'voicecheck', PORT: '0', 
 const surnames = ['Hartmann', 'Brenner', 'Albrecht', 'Kessler', 'Lorenz', 'Winter', 'Seidel', 'Baumann'];
 const surname = surnames[Math.floor(Math.random() * surnames.length)]!;
 const company = 'Brightwave';
-const utterances = [`Create a lead for Anna ${surname} at ${company}.`, 'Set her status to In Process.', 'What is her status now?'];
+let askedToConfirm = false;
+let corrections = 0;
 
 /** Raw 16 kHz PCM16 of `text`, with a little silence either side like a real press. */
 async function speak(text: string): Promise<Buffer> {
@@ -55,13 +56,13 @@ async function until<T>(find: () => T | undefined, timeoutMs: number, what: stri
 }
 const after = (t: number, pred: (m: ServerMsg | 'audio') => boolean) => log.find((e) => e.at >= t && pred(e.msg));
 
-const audio = await Promise.all(utterances.map(speak));
 const crm = await CrmBrowser.launch(cfg);
 const verify = await CrmVerifier.open(crm);
 const before = new Set((await verify.findLeads(surname)).map((l) => l.id));
 const srv = await startServer(cfg, { log: () => {} });
 
-const results: Record<string, unknown>[] = [];
+type Turn = { said: string; heard: string; transcriptMs: number; firstSoundMs: number | null; firstAnswerWordsMs: number | null; doneMs: number; steps: number; reply: string };
+const results: Turn[] = [];
 try {
   const ws = new WebSocket(`${srv.wsUrl}/ws?k=voicecheck`);
   ws.on('message', (data, isBinary) => log.push({ at: Date.now(), msg: isBinary ? 'audio' : (JSON.parse(String(data)) as ServerMsg) }));
@@ -72,8 +73,9 @@ try {
   if (mode.msg !== 'audio' && mode.msg.t === 'voice-mode' && mode.msg.mode !== 'deepgram') throw new Error(`voice mode is ${mode.msg.mode}`);
   await sleep(3000); // let the greeting finish
 
-  for (const [i, said] of utterances.entries()) {
-    const pcm = audio[i]!;
+  /** One push-to-talk turn: speak `said` in real time, release, and collect what came back. */
+  const turn = async (said: string) => {
+    const pcm = await speak(said);
     ws.send(JSON.stringify({ t: 'ptt-start' }));
     const t0 = Date.now();
     for (let o = 0; o < pcm.length; o += CHUNK) {
@@ -101,9 +103,25 @@ try {
       reply,
     };
     results.push(r);
-    console.log(`\n> said:  ${said}\n  heard: ${r.heard}\n  reply: ${reply}\n  transcript ${r.transcriptMs} ms · first sound ${r.firstSoundMs} ms · first words ${r.firstAnswerWordsMs} ms · done ${r.doneMs} ms · ${steps} steps`);
+    console.log(`
+> said:  ${said}
+  heard: ${r.heard}
+  reply: ${reply}
+  transcript ${r.transcriptMs} ms · first sound ${r.firstSoundMs} ms · first words ${r.firstAnswerWordsMs} ms · done ${r.doneMs} ms · ${steps} steps`);
     await sleep(2500); // let the reply finish playing, as a listener would
+    return r;
+  };
+
+  // Create, answering the read-back like a person: yes if the name is right, else correct and spell it.
+  let r = await turn(`Create a lead for Anna ${surname} at ${company}.`);
+  askedToConfirm = r.reply.includes('?');
+  for (let tries = 0; r.reply.includes('?') && tries < 3; tries++) {
+    const right = new RegExp(`Anna ${surname}\\b`, 'i').test(r.reply);
+    if (!right) corrections++;
+    r = await turn(right ? 'Yes.' : `No, it is Anna ${surname}, spelled ${surname.toUpperCase().split('').join(' ')}.`);
   }
+  await turn('Set her status to In Process.');
+  await turn('What is her status now?');
   ws.close();
 } finally {
   await srv.close();
@@ -116,13 +134,14 @@ const spend = JSON.parse(readFileSync(join(dataDir, 'budget.json'), 'utf8')) as 
 const checks = {
   leadCreated: !!lead && lead.accountName === company,
   statusUpdated: lead?.status === 'In Process',
-  answeredFromPage: /in process/i.test(String(results[2]?.reply ?? '')),
+  answeredFromPage: /in process/i.test(String(results.at(-1)?.reply ?? '')),
+  askedToConfirm,
 };
 console.log('\nchecks', checks, `\nspend (Claude + Deepgram) $${spend.todayUsd.toFixed(4)}`);
 // Every run is kept: one run is an anecdote, and mishearings vary from run to run.
 const FILE = 'docs/voice-check.json';
 const runs = existsSync(FILE) ? ((JSON.parse(readFileSync(FILE, 'utf8')) as { runs?: unknown[] }).runs ?? []) : [];
-runs.push({ at: new Date().toISOString(), model: cfg.claudeModel, effort: cfg.claudeEffort, userVoice: USER_VOICE, agentVoice: cfg.ttsVoice, results, checks, spendUsd: Number(spend.todayUsd.toFixed(4)) });
+runs.push({ at: new Date().toISOString(), model: cfg.claudeModel, effort: cfg.claudeEffort, userVoice: USER_VOICE, agentVoice: cfg.ttsVoice, results, checks, corrections, spendUsd: Number(spend.todayUsd.toFixed(4)) });
 writeFileSync(FILE, JSON.stringify({ runs }, null, 2) + '\n');
 console.log(`added run ${runs.length} to ${FILE}`);
 if (!Object.values(checks).every(Boolean)) process.exitCode = 1;

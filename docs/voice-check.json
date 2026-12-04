@@ -44,6 +44,187 @@
         "answeredFromPage": true
       },
       "spendUsd": 0.0142
+    },
+    {
+      "at": "2026-12-04T22:56:32.550Z",
+      "model": "claude-haiku-5-5",
+      "effort": "high",
+      "userVoice": "aura-2-orion-en",
+      "agentVoice": "aura-2-thalia-en",
+      "results": [
+        {
+          "said": "Create a lead for Anna Baumann at Brightwave.",
+          "heard": "Create a lead for anabalmin at Brightwave.",
+          "transcriptMs": 247,
+          "firstSoundMs": 1753,
+          "firstAnswerWordsMs": 2885,
+          "doneMs": 2888,
+          "steps": 0,
+          "reply": "A lead for Anabalmin at Brightwave, is that right?"
+        },
+        {
+          "said": "No, it is Anna Baumann, spelled B A U M A N N.",
+          "heard": "No. It is Anna Baumann. Spelled b a. U m a n. N.",
+          "transcriptMs": 311,
+          "firstSoundMs": 1814,
+          "firstAnswerWordsMs": 11013,
+          "doneMs": 11015,
+          "steps": 5,
+          "reply": "I've created the lead for Anna Baumann at Brightwave, with status New."
+        },
+        {
+          "said": "Set her status to In Process.",
+          "heard": "Set her status to in process.",
+          "transcriptMs": 241,
+          "firstSoundMs": 1752,
+          "firstAnswerWordsMs": 7403,
+          "doneMs": 7417,
+          "steps": 3,
+          "reply": "Anna Baumann's status is now In Process, and the change is saved."
+        },
+        {
+          "said": "What is her status now?",
+          "heard": "What is her status now?",
+          "transcriptMs": 186,
+          "firstSoundMs": 3231,
+          "firstAnswerWordsMs": 1436,
+          "doneMs": 1437,
+          "steps": 0,
+          "reply": "Her status is In Process."
+        }
+      ],
+      "checks": {
+        "leadCreated": true,
+        "statusUpdated": true,
+        "answeredFromPage": true,
+        "askedToConfirm": true
+      },
+      "corrections": 1,
+      "spendUsd": 0.0198
+    },
+    {
+      "at": "2026-12-04T22:58:02.707Z",
+      "model": "claude-haiku-5-5",
+      "effort": "high",
+      "userVoice": "aura-2-orion-en",
+      "agentVoice": "aura-2-thalia-en",
+      "results": [
+        {
+          "said": "Create a lead for Anna Lorenz at Brightwave.",
+          "heard": "Create a lead. For Anna Lorenz at Brightwave.",
+          "transcriptMs": 223,
+          "firstSoundMs": 1723,
+          "firstAnswerWordsMs": 3197,
+          "doneMs": 3221,
+          "steps": 0,
+          "reply": "Just to confirm: a lead for Anna Lorenz at Brightwave, is that right?"
+        },
+        {
+          "said": "Yes.",
+          "heard": "Yes.",
+          "transcriptMs": 215,
+          "firstSoundMs": 1718,
+          "firstAnswerWordsMs": 11638,
+          "doneMs": 11722,
+          "steps": 5,
+          "reply": "Two leads named Anna Lorenz already exist, both In Process. Do you still want me to create the new one at Brightwave?"
+        },
+        {
+          "said": "Yes.",
+          "heard": "Yes.",
+          "transcriptMs": 195,
+          "firstSoundMs": 1700,
+          "firstAnswerWordsMs": 6093,
+          "doneMs": 6098,
+          "steps": 1,
+          "reply": "The lead for Anna Lorenz at Brightwave is created, with status New."
+        },
+        {
+          "said": "Set her status to In Process.",
+          "heard": "Set her status to in process.",
+          "transcriptMs": 236,
+          "firstSoundMs": 1739,
+          "firstAnswerWordsMs": 10861,
+          "doneMs": 10869,
+          "steps": 3,
+          "reply": "Anna Lorenz's status is now In Process, and the change is saved."
+        },
+        {
+          "said": "What is her status now?",
+          "heard": "What is her status now?",
+          "transcriptMs": 256,
+          "firstSoundMs": 3604,
+          "firstAnswerWordsMs": 1727,
+          "doneMs": 2067,
+          "steps": 0,
+          "reply": "Her status is In Process."
+        }
+      ],
+      "checks": {
+        "leadCreated": true,
+        "statusUpdated": true,
+        "answeredFromPage": true,
+        "askedToConfirm": true
+      },
+      "corrections": 0,
+      "spendUsd": 0.0258
+    },
+    {
+      "at": "2026-12-04T22:59:26.624Z",
+      "model": "claude-haiku-5-5",
+      "effort": "high",
+      "userVoice": "aura-2-orion-en",
+      "agentVoice": "aura-2-thalia-en",
+      "results": [
+        {
+          "said": "Create a lead for Anna Brenner at Brightwave.",
+          "heard": "Create a lead for Anna Brenner at Brightwave.",
+          "transcriptMs": 251,
+          "firstSoundMs": 1751,
+          "firstAnswerWordsMs": 2421,
+          "doneMs": 2441,
+          "steps": 0,
+          "reply": "Just to confirm: a lead for Anna Brenner at Brightwave, is that right?"
+        },
+        {
+          "said": "Yes.",
+          "heard": "Yes.",
+          "transcriptMs": 243,
+          "firstSoundMs": 1750,
+          "firstAnswerWordsMs": 12384,
+          "doneMs": 12386,
+          "steps": 5,
+          "reply": "The lead for Anna Brenner at Brightwave is created and saved, with status New."
+        },
+        {
+          "said": "Set her status to In Process.",
+          "heard": "Set her status to in process.",
+          "transcriptMs": 206,
+          "firstSoundMs": 1715,
+          "firstAnswerWordsMs": 9402,
+          "doneMs": 9410,
+          "steps": 3,
+          "reply": "Anna Brenner's status is now In Process, and the change is saved."
+        },
+        {
+          "said": "What is her status now?",
+          "heard": "What is her status now?",
+          "transcriptMs": 238,
+          "firstSoundMs": 3178,
+          "firstAnswerWordsMs": 1704,
+          "doneMs": 1890,
+          "steps": 0,
+          "reply": "Her status is In Process."
+        }
+      ],
+      "checks": {
+        "leadCreated": true,
+        "statusUpdated": true,
+        "answeredFromPage": true,
+        "askedToConfirm": true
+      },
+      "corrections": 0,
+      "spendUsd": 0.0199
     }
   ]
 }

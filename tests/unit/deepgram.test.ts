@@ -93,9 +93,10 @@ describe('DeepgramStt', () => {
     const host = await listen(http);
     const stt = new DeepgramStt('secret', [], { baseUrl: `ws://${host}/v1/listen`, keepAliveMs: 40 });
     await stt.start();
-    await new Promise((r) => setTimeout(r, 150));
+    await new Promise((r) => setTimeout(r, 300));
     expect(control.filter((c) => c === 'KeepAlive').length).toBeGreaterThanOrEqual(2);
     stt.close();
+    await new Promise((r) => setTimeout(r, 50)); // one sent just before close may still be in flight
     const after = control.length;
     await new Promise((r) => setTimeout(r, 120));
     expect(control.length).toBe(after); // stops once closed

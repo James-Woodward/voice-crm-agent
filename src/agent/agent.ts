@@ -56,11 +56,13 @@ export class Agent {
     this.compactAtChars = opts.compactAtChars ?? COMPACT_AT_CHARS;
   }
 
-  async handle(userText: string, sink: AgentSink, signal?: AbortSignal): Promise<AgentResult> {
+  /** `spoken`: the text came from speech recognition, so names in it may be misheard (the prompt says what to do). */
+  async handle(userText: string, sink: AgentSink, signal?: AbortSignal, opts: { spoken?: boolean } = {}): Promise<AgentResult> {
     const rollback = this.messages.length;
     this.compactIfLarge();
     const page = await this.actions.snapshot();
-    this.messages.push({ role: 'user', content: `${userText}\n\n<current_page>\n${page.snapshot.text}\n</current_page>` });
+    const heard = opts.spoken ? '\n(Spoken request, via speech recognition: names may be misheard.)' : '';
+    this.messages.push({ role: 'user', content: `${userText}${heard}\n\n<current_page>\n${page.snapshot.text}\n</current_page>` });
 
     let toolCalls = 0;
     let unparseable = 0;

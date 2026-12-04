@@ -113,6 +113,16 @@ describe('Agent', () => {
     for (const t of fake.params[0]!.tools as Anthropic.Tool[]) expect(t).toMatchObject({ strict: true, eager_input_streaming: true });
   });
 
+  it('tells the model when a request came through speech recognition, and only then', async () => {
+    const fake = new FakeStreamer([endTurn('A lead for Ada Kessler — is that right?'), endTurn('ok')]);
+    const agent = new Agent({ actions: fakeActions, client: fake, cfg });
+    await agent.handle('create a lead for Ada Kessler', sink, undefined, { spoken: true });
+    await agent.handle('open leads', sink);
+    const [spoken, , typed] = fake.params[1]!.messages.map((m) => JSON.stringify(m.content));
+    expect(spoken).toMatch(/speech recognition/i);
+    expect(typed).not.toMatch(/speech recognition/i);
+  });
+
   it('includes the current page with the user request', async () => {
     const fake = new FakeStreamer([endTurn('hi')]);
     await new Agent({ actions: fakeActions, client: fake, cfg }).handle('open leads', sink);

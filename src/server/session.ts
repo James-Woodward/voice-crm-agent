@@ -25,7 +25,7 @@ function synthesizerFor(key: string, voice: string): (text: string) => Promise<B
 }
 
 /** What a session needs from an agent: the real Agent and the test FakeAgent both fit. */
-export type SessionAgent = { handle(userText: string, sink: AgentSink, signal?: AbortSignal): Promise<AgentResult> };
+export type SessionAgent = { handle(userText: string, sink: AgentSink, signal?: AbortSignal, opts?: { spoken?: boolean }): Promise<AgentResult> };
 
 export type SessionDeps = {
   ws: WebSocket;
@@ -150,7 +150,7 @@ export class VisitorSession {
   }
 
   /** Runs one request through the agent. Public so the voice layer can pass transcripts in. */
-  async request(text: string): Promise<void> {
+  async request(text: string, opts: { spoken?: boolean } = {}): Promise<void> {
     if (this.state !== 'ready' || !this.agent) return this.send({ t: 'error', message: 'The session is not ready yet.' });
     if (this.running) return this.send({ t: 'error', message: 'Still working on your last request — one moment.' });
     if (!this.d.budget.canStart()) {
@@ -172,7 +172,7 @@ export class VisitorSession {
       error: (e) => this.d.log?.(`agent error: ${e instanceof Error ? e.message : String(e)}`),
     };
     try {
-      const r = await this.agent.handle(text, sink, ctrl.signal);
+      const r = await this.agent.handle(text, sink, ctrl.signal, opts);
       this.d.log?.(`request done stopped=${r.stopped} tools=${r.toolCalls} spend=${JSON.stringify(this.d.budget.snapshot())}`);
     } catch (err) {
       this.send({ t: 'error', message: 'Something went wrong; please try again.' });
@@ -207,7 +207,7 @@ export class VisitorSession {
       sendAudio: (mp3) => {
         if (this.d.ws.readyState === this.d.ws.OPEN) this.d.ws.send(mp3, { binary: true });
       },
-      onFinalTranscript: (text) => void this.request(text),
+      onFinalTranscript: (text) => void this.request(text, { spoken: true }),
       addCost: (usd) => this.d.budget.add(usd),
     });
   }
