@@ -1,0 +1,49 @@
+{
+  "runs": [
+    {
+      "at": "2026-12-04",
+      "model": "claude-haiku-5-5",
+      "effort": "high",
+      "userVoice": "aura-2-orion-en",
+      "agentVoice": "aura-2-thalia-en",
+      "results": [
+        {
+          "said": "Create a lead for Anna Kessler at Brightwave.",
+          "heard": "Create a lead for Ada Kessler at Brightwave.",
+          "transcriptMs": 227,
+          "firstSoundMs": 1730,
+          "firstAnswerWordsMs": 11664,
+          "doneMs": 11668,
+          "steps": 5,
+          "reply": "I've created the lead Ada Kessler at Brightwave, with status New."
+        },
+        {
+          "said": "Set her status to In Process.",
+          "heard": "Set her status to in process.",
+          "transcriptMs": 634,
+          "firstSoundMs": 2137,
+          "firstAnswerWordsMs": 6760,
+          "doneMs": 6765,
+          "steps": 3,
+          "reply": "Ada Kessler's status is now In Process, and the change is saved."
+        },
+        {
+          "said": "What is her status now?",
+          "heard": "What is her status now?",
+          "transcriptMs": 240,
+          "firstSoundMs": 2553,
+          "firstAnswerWordsMs": 1480,
+          "doneMs": 1644,
+          "steps": 0,
+          "reply": "Her status is In Process."
+        }
+      ],
+      "checks": {
+        "leadCreated": false,
+        "statusUpdated": false,
+        "answeredFromPage": true
+      },
+      "spendUsd": 0.0142
+    }
+  ]
+}

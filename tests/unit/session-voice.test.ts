@@ -6,29 +6,33 @@ import { VoiceChannel, type SttLike } from '../../src/voice/channel.js';
 class FakeStt extends EventEmitter implements SttLike {
   audioSeconds = 2;
   sent: Buffer[] = [];
+  started = false;
+  closed = false;
   constructor(private readonly opts: { failStart?: boolean; transcript?: string } = {}) { super(); }
-  async start() { if (this.opts.failStart) throw new Error('401 Unauthorized'); }
+  async start() { this.started = true; if (this.opts.failStart) throw new Error('401 Unauthorized'); }
   send(b: Buffer) { this.sent.push(b); }
   async finish() { return this.opts.transcript ?? 'create a lead for Anna'; }
-  close() {}
+  close() { this.closed = true; }
 }
 
-function setup(over: { stt?: FakeStt | null; synth?: (t: string) => Promise<Buffer> } = {}) {
+function setup(over: { stt?: FakeStt | null; synth?: (t: string) => Promise<Buffer>; fresh?: boolean } = {}) {
   const msgs: ServerMsg[] = [];
   const audio: string[] = [];
   const finals: string[] = [];
   const synthCalls: string[] = [];
   let cost = 0;
   const stt = over.stt === undefined ? new FakeStt() : over.stt;
+  const made: FakeStt[] = [];
   const ch = new VoiceChannel({
-    makeStt: stt ? () => stt : null,
+    // fresh: a new connection per call, like the real factory.
+    makeStt: stt ? () => { const x = over.fresh ? new FakeStt() : stt; made.push(x); return x; } : null,
     synth: over.synth ?? (async (t) => { synthCalls.push(t); return Buffer.from(`mp3:${t}`); }),
     send: (m) => msgs.push(m),
     sendAudio: (b) => audio.push(b.toString()),
     onFinalTranscript: (t) => finals.push(t),
     addCost: (usd) => { cost += usd; },
   });
-  return { ch, msgs, audio, finals, synthCalls, stt, cost: () => cost };
+  return { ch, msgs, audio, finals, synthCalls, stt, made, cost: () => cost };
 }
 
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -108,6 +112,16 @@ describe('VoiceChannel', () => {
     expect(s.audio).toEqual([]);
   });
 
+  it('closes the pre-opened connection when voice falls back to text', async () => {
+    const s = setup({ fresh: true, synth: async () => { throw new Error('HTTP 402'); } });
+    s.ch.announce();
+    await flush();
+    s.ch.say('Hello.');
+    await flush();
+    expect(s.ch.mode).toBe('text');
+    expect(s.made[0]!.closed).toBe(true);
+  });
+
   it('falls back to text mode when speech synthesis fails', async () => {
     const s = setup({ synth: async () => { throw new Error('HTTP 402'); } });
     s.ch.say('Hello.');
@@ -119,6 +133,49 @@ describe('VoiceChannel', () => {
     const s = setup({ stt: null });
     s.ch.announce();
     expect(s.msgs).toEqual([{ t: 'voice-mode', mode: 'text' }]);
+  });
+
+  it('opens the next speech connection before a press, so speech streams live from the first word', async () => {
+    const s = setup({ fresh: true });
+    s.ch.announce();
+    await flush();
+    expect(s.made).toHaveLength(1);
+    expect(s.made[0]!.started).toBe(true);
+    await vi.advanceTimersByTimeAsync(10_000); // idle, connection open
+    await s.ch.pttStart();
+    s.ch.audio(Buffer.alloc(640));
+    expect(s.made).toHaveLength(1);
+    expect(s.made[0]!.sent).toHaveLength(1);
+    await s.ch.pttEnd();
+    expect(s.finals).toEqual(['create a lead for Anna']);
+    await flush();
+    expect(s.made).toHaveLength(2); // the next one is already opening
+    expect(s.made[1]!.started).toBe(true);
+    // Idle connection time is charged like audio, in case the provider bills it: 10 s idle + 2 s audio.
+    expect(s.cost()).toBeCloseTo((12 / 60) * 0.0077);
+  });
+
+  it('closes a warm connection nobody used after 60 s, charging its open time', async () => {
+    const s = setup({ fresh: true });
+    s.ch.announce();
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(s.made[0]!.closed).toBe(true);
+    expect(s.cost()).toBeCloseTo((60 / 60) * 0.0077);
+    await s.ch.pttStart(); // a cold start still works
+    expect(s.made).toHaveLength(2);
+  });
+
+  it('a warm connection that failed to open is dropped and the press opens a new one', async () => {
+    let n = 0;
+    const s = setup({ fresh: true });
+    const failing = new FakeStt({ failStart: true });
+    (s.ch as unknown as { d: { makeStt: () => FakeStt } }).d.makeStt = () => { const x = n++ === 0 ? failing : new FakeStt(); s.made.push(x); return x; };
+    s.ch.announce();
+    await flush();
+    await s.ch.pttStart();
+    expect(s.ch.mode).toBe('deepgram');
+    s.ch.audio(Buffer.alloc(640));
+    expect(s.made[1]!.sent).toHaveLength(1);
   });
 
   it('adds speech synthesis cost per character', async () => {

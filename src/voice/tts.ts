@@ -14,3 +14,22 @@ export async function synthesize(text: string, apiKey: string, voice: string, op
   if (!res.ok) throw new Error(`Deepgram TTS failed: HTTP ${res.status}`);
   return Buffer.from(await res.arrayBuffer());
 }
+
+/**
+ * Wraps a synthesizer so phrases that never change (the "Okay, on it." acknowledgement) are made once
+ * and reused: synthesis takes ~1–1.5 s, which otherwise lands on every acknowledgement. A failure is
+ * not remembered.
+ */
+export function rememberFixed(synth: (text: string) => Promise<Buffer>, fixed: string[]): (text: string) => Promise<Buffer> {
+  const cache = new Map<string, Promise<Buffer>>();
+  return (text) => {
+    if (!fixed.includes(text)) return synth(text);
+    let p = cache.get(text);
+    if (!p) {
+      p = synth(text);
+      cache.set(text, p);
+      p.catch(() => cache.delete(text));
+    }
+    return p;
+  };
+}

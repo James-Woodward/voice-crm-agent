@@ -22,15 +22,25 @@ export type VoiceDeps = {
 
 export const ACK_AFTER_MS = 1_500;
 export const ACK_TEXT = 'Okay, on it.';
+/** A pre-opened speech connection nobody uses is closed after this long. */
+export const WARM_IDLE_MS = 60_000;
+
+type Warm = { stt: SttLike; ready: Promise<boolean>; openedAt: number | null; timer: NodeJS.Timeout };
 
 /**
  * The voice side of one session: push-to-talk → Deepgram STT → transcript; agent sentences →
  * Deepgram TTS → MP3 frames in order; a short acknowledgement when the agent is silent for 1.5 s;
  * barge-in drops queued speech. Any Deepgram failure switches the session to text mode.
+ *
+ * The next speech connection is opened before the user presses (after the greeting and after each
+ * utterance), so speech streams live from the first word: a connection opened at the press takes
+ * 0.5–3 s, and audio that queued meanwhile reached Deepgram in a burst and was transcribed worse.
+ * Idle connection time is charged to the budget like audio, in case the provider bills it.
  */
 export class VoiceChannel {
   mode: 'deepgram' | 'text';
   private stt: SttLike | null = null;
+  private warm: Warm | null = null;
   private ackTimer: NodeJS.Timeout | null = null;
   private spokeThisRequest = false;
   private generation = 0;
@@ -42,21 +52,62 @@ export class VoiceChannel {
 
   announce(): void {
     this.d.send({ t: 'voice-mode', mode: this.mode });
+    this.prewarm();
   }
 
   async pttStart(): Promise<void> {
     this.interrupt();
     if (this.mode !== 'deepgram' || !this.d.makeStt) return this.d.send({ t: 'voice-mode', mode: 'text' });
     this.stt?.close();
+    const warm = this.takeWarm();
+    if (warm) {
+      this.listen(warm.stt);
+      if (await warm.ready) return this.chargeIdle(warm);
+      warm.stt.close(); // it never opened: start a fresh one below
+    }
     const stt = this.d.makeStt();
-    this.stt = stt;
-    stt.on('interim', (text: string) => { if (text) this.d.send({ t: 'user', text, final: false }); });
+    this.listen(stt);
     try {
       await stt.start();
     } catch {
-      this.stt = null;
+      if (this.stt === stt) this.stt = null;
       this.fallBack();
     }
+  }
+
+  private listen(stt: SttLike): void {
+    this.stt = stt;
+    stt.on('interim', (text: string) => { if (text) this.d.send({ t: 'user', text, final: false }); });
+  }
+
+  private prewarm(): void {
+    if (this.mode !== 'deepgram' || !this.d.makeStt || this.warm) return;
+    const stt = this.d.makeStt();
+    const warm: Warm = { stt, ready: Promise.resolve(false), openedAt: null, timer: setTimeout(() => this.dropWarm(), WARM_IDLE_MS) };
+    warm.timer.unref?.();
+    warm.ready = stt.start().then(
+      () => { warm.openedAt = Date.now(); return true; },
+      () => false,
+    );
+    this.warm = warm;
+  }
+
+  private takeWarm(): Warm | null {
+    const warm = this.warm;
+    this.warm = null;
+    if (warm) clearTimeout(warm.timer);
+    return warm;
+  }
+
+  private dropWarm(): void {
+    const warm = this.takeWarm();
+    if (!warm) return;
+    this.chargeIdle(warm);
+    warm.stt.close();
+  }
+
+  private chargeIdle(warm: Warm): void {
+    if (warm.openedAt !== null) this.d.addCost(sttCostUsd((Date.now() - warm.openedAt) / 1000));
   }
 
   audio(pcm16: Buffer): void {
@@ -75,6 +126,7 @@ export class VoiceChannel {
     } finally {
       stt.close();
       this.d.addCost(sttCostUsd(stt.audioSeconds));
+      this.prewarm();
     }
     if (!text.trim()) {
       this.d.send({ t: 'error', message: "I didn't catch that — hold the button while you speak, or type your request." });
@@ -113,6 +165,7 @@ export class VoiceChannel {
 
   close(): void {
     this.interrupt();
+    this.dropWarm();
     this.stt?.close();
     this.stt = null;
   }
@@ -136,6 +189,7 @@ export class VoiceChannel {
   private fallBack(): void {
     if (this.mode === 'text') return;
     this.mode = 'text';
+    this.dropWarm();
     this.d.send({ t: 'voice-mode', mode: 'text' });
   }
 

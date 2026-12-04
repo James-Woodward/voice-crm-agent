@@ -9,9 +9,20 @@ import type { BudgetGuard } from './budget.js';
 import type { SessionLimiter } from './limits.js';
 import { parseClientMsg, type ClientMsg, type ServerMsg } from './protocol.js';
 import { startScreencast } from './screencast.js';
-import { VoiceChannel } from '../voice/channel.js';
+import { ACK_TEXT, VoiceChannel } from '../voice/channel.js';
 import { DeepgramStt } from '../voice/stt.js';
-import { synthesize } from '../voice/tts.js';
+import { rememberFixed, synthesize } from '../voice/tts.js';
+
+/** One synthesizer per voice for the whole server, so fixed phrases are made once for every visitor. */
+const synthesizers = new Map<string, (text: string) => Promise<Buffer>>();
+function synthesizerFor(key: string, voice: string): (text: string) => Promise<Buffer> {
+  let s = synthesizers.get(voice);
+  if (!s) {
+    s = rememberFixed((text) => synthesize(text, key, voice), [ACK_TEXT]);
+    synthesizers.set(voice, s);
+  }
+  return s;
+}
 
 /** What a session needs from an agent: the real Agent and the test FakeAgent both fit. */
 export type SessionAgent = { handle(userText: string, sink: AgentSink, signal?: AbortSignal): Promise<AgentResult> };
@@ -187,9 +198,11 @@ export class VisitorSession {
 
   private makeVoice(): VoiceChannel {
     const key = this.d.cfg.deepgramApiKey;
+    const synth = key ? synthesizerFor(key, this.d.cfg.ttsVoice) : null;
+    void synth?.(ACK_TEXT).catch(() => {}); // ready before the first request needs it
     return new VoiceChannel({
       makeStt: key ? () => new DeepgramStt(key) : null,
-      synth: key ? (text) => synthesize(text, key, this.d.cfg.ttsVoice) : null,
+      synth,
       send: (m) => this.send(m),
       sendAudio: (mp3) => {
         if (this.d.ws.readyState === this.d.ws.OPEN) this.d.ws.send(mp3, { binary: true });
