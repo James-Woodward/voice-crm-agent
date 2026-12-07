@@ -72,7 +72,7 @@ Page:
 
 The agent is a manual streaming tool loop over seven tools: `snapshot`, `open`, `click`, `fill`, `select`, `press` and `screenshot`. Every tool that acts waits for the page to settle and returns the new snapshot, so the model checks the result of each step (the heading, a "Saved" alert, a validation message) before it claims success. Refs are only valid for the latest snapshot.
 
-**Bounds.** At most 20 tool calls per request and 30 requests per session. `open` accepts only EspoCRM hash routes, and `press` only five keys. The conversation is kept for the whole session, so follow-ups such as "add her email" work.
+**Bounds.** At most 20 tool calls per request and 30 requests per session. `open` accepts only EspoCRM hash routes, and `press` only five keys. Below the tools, each visitor's browser context blocks every request outside the CRM's origin and closes any new tab, so a link that someone saved in the shared CRM cannot take the agent to another site. The conversation is kept for the whole session, so follow-ups such as "add her email" work.
 
 **Rules that came from testing**, in the system prompt:
 
@@ -108,9 +108,9 @@ Recognition of names is the real risk. In these runs "Anna Kessler" was heard as
 
 | Layer | What it covers | Result |
 |---|---|---|
-| Unit (Vitest) | Agent loop with a fake model, voice channel with a fake Deepgram, date conversion, budget, limits, background browser launch | 67/67 |
+| Unit (Vitest) | Agent loop with a fake model, voice channel with a fake Deepgram, date conversion, budget, limits, background browser launch, spending caps | 88/88 |
 | Browser (Playwright) | Snapshot parsing and actions against saved EspoCRM pages | 14/14 |
-| End-to-end, no model | Real server and live demo with a fake agent: access key, budget refusal, limits, page UI, voice UI, every action on real widgets | 27/27 |
+| End-to-end, no model | Real server and live demo with a fake agent: access key, budget refusal, limits, page UI, voice UI, every action on real widgets, links to other sites blocked | 29/29 |
 | Agent flows, real model | Each request type against the live demo, the outcome **checked independently** by Playwright reading the CRM, not by trusting the agent's reply | below |
 | Voice check | Synthetic speech → real server → real agent; checks the lead exists, the status changed, the answer came from the page, the agent asked first | 3 of 4 runs passed every check; the first predates the read-back rule |
 
@@ -132,7 +132,7 @@ Low effort was slightly faster but failed one find and one near-miss check, so t
 ## Cost and safety controls
 
 - **Keys stay on the server.** The Anthropic and Deepgram keys are Fly secrets; the page only ever talks to its own server. The link needs an access key, and the WebSocket checks it too.
-- **Spending guard.** Every Claude call is priced from the usage the API returns, and speech from the seconds of audio and characters spoken, at list prices; the running total is kept in a file on a volume. Past $1 a day or $5 in total, new sessions are refused, with a link to a recorded demo instead. Idle seconds on a pre-opened speech connection are charged too, in case the provider bills them.
+- **Spending guard.** Every Claude call is priced from the usage the API returns, and speech from the seconds of audio and characters spoken, at list prices; the running total is kept in a file on a volume. Past $1 a day or $5 in total, new sessions are refused, with a link to a recorded demo instead. Idle seconds on a pre-opened speech connection are charged too, in case the provider bills them. The limit is checked again before every model turn, every press and every spoken sentence, so a running request stops as well; one recording is capped at 60 s of audio and speech at 600 characters a request.
 - **Limits.** At most 3 sessions at once, 5 per visitor IP per day, a 3-minute idle timeout and a 10-minute hard cap per session.
 - **Measured cost.** $0.002–0.009 per typed request; a spoken four-request conversation, speech included, about $0.02. Hosting: the machine suspends when idle and wakes in about 1 s; idle storage costs about $0.30 a month.
 - **Cold start.** After a deploy or host restart the server answers within ~6 s and logs in to the CRM in the background (~20 s); a visitor who presses Start during the login waits for it.
@@ -141,7 +141,6 @@ Low effort was slightly faster but failed one find and one near-miss check, so t
 
 - **Shared demo data.** Other visitors change records at any time, and the demo resets its data (it was recreated at 08:00 UTC on 7 Dec). Duplicate names from other visitors are common: the agent asks which record is meant, which is correct but slower.
 - **Five tested request types, English only.** Other CRM requests are attempted with a spoken warning; nothing outside the CRM is.
-- **Navigation is guarded at the tool level only.** `open` rejects non-CRM routes and the prompt refuses other sites, but a click on an external link inside the CRM is not blocked at the network level.
 - **Latency.** Creating a record by voice takes 11–12 s after confirmation, an update 7–11 s; the visitor sees every step, but it is not instant. The first spoken word of a fast answer arrives after ~3 s (above).
 - **Push-to-talk, desktop layout.** No hands-free mode and no mobile-optimised layout.
 - **One machine, one Chromium.** Enough for a handful of reviewers, not for real traffic.
@@ -150,7 +149,6 @@ Low effort was slightly faster but failed one find and one near-miss check, so t
 
 1. **A self-hosted EspoCRM for the test suite**, reset per run, so the end-to-end results stop depending on shared data and can run in CI on every change.
 2. **Streamed speech synthesis** (a TTS WebSocket fed token by token) and an ack whenever the first sentence is not ready in time, to bring a quick answer's first sound under 1.5 s.
-3. **Network-level guard**: block requests and navigations outside the CRM origin in the browser context.
-4. **Hands-free mode** with voice activity detection, keeping the read-back before any change.
-5. **German** (Nova-3 and Aura both support it) and more request types: meetings, opportunities, converting a lead.
-6. **An evaluation set** of recorded spoken requests with tricky names, run against every prompt change, so prompt tuning is measured rather than eyeballed.
+3. **Hands-free mode** with voice activity detection, keeping the read-back before any change.
+4. **German** (Nova-3 and Aura both support it) and more request types: meetings, opportunities, converting a lead.
+5. **An evaluation set** of recorded spoken requests with tricky names, run against every prompt change, so prompt tuning is measured rather than eyeballed.

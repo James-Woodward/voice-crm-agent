@@ -1,5 +1,7 @@
 # Voice CRM Agent
 
+[![unit tests](https://github.com/James-Woodward/voice-crm-agent/actions/workflows/unit.yml/badge.svg)](https://github.com/James-Woodward/voice-crm-agent/actions/workflows/unit.yml)
+
 A voice agent that operates the public [EspoCRM demo](https://demo.eu.espocrm.com/). You hold a button (or the space bar) and say what you want, for example "Create a lead for Anna Schmidt at Acme". A real Chromium on the server reads the CRM page, clicks and types in it, and answers out loud. You watch every step live. Typing works as well as speaking.
 
 ![The demo page after two typed requests](docs/img/ui-create.png)
@@ -132,9 +134,10 @@ Then open `https://<app>.fly.dev/?k=<ACCESS_TOKEN>`. `fly logs` shows each sessi
 ## Cost and safety
 
 These caps are enforced in code, not left to a dashboard alert:
-- **Spending guard.** Every Claude call is priced from the usage the API returns, and speech from audio seconds and characters. The total is persisted, and new sessions are refused past $1 a day or $5 overall.
+- **Spending guard.** Every Claude call is priced from the usage the API returns, and speech from audio seconds and characters. The total is persisted, and new sessions are refused past $1 a day or $5 overall. The limit is also checked before every model turn, every press of the talk button and every spoken sentence, so a request already running stops too.
 - **Sessions.** At most 3 at once and 5 per IP per day. A session ends after 3 minutes idle or 10 minutes in total, and allows at most 30 requests, each with at most 20 tool calls.
-- **Navigation.** The `open` tool only accepts EspoCRM routes, and the agent refuses requests outside the CRM.
+- **Navigation.** The server's browser blocks every request outside the CRM's origin and closes any new tab, so a link saved in the shared CRM cannot take it elsewhere. The `open` tool only accepts EspoCRM routes, and the agent refuses requests outside the CRM.
+- **Speech.** One recording is capped at 60 seconds of audio, and spoken replies at 600 characters a request; the rest of a long reply is shown as text.
 
 Measured cost:
 - a typed request: $0.002 to $0.009;
@@ -144,7 +147,6 @@ Measured cost:
 
 - **Shared data.** The EspoCRM demo is shared with everyone and resets periodically. Other visitors' records appear, and duplicate names make the agent ask which one you mean.
 - **Scope.** English only, with five tested request types, push-to-talk and a desktop layout.
-- **Navigation guard.** Navigation is guarded at the tool level, not at the network level.
 - **Scale.** One machine with one Chromium: enough for a handful of reviewers, not for real traffic.
 
 The [technical notes](docs/technical-notes.md#what-i-would-do-next) list what I would do next.
