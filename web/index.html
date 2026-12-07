@@ -25,10 +25,12 @@
   </section>
 
   <main class="layout" id="app" hidden>
-    <section class="live">
-      <img data-testid="live-view" id="live" alt="Live view of the agent's browser" />
-      <div class="live-placeholder" id="live-placeholder">Starting the agent’s browser…</div>
-    </section>
+    <div class="live-cell">
+      <section class="live">
+        <img data-testid="live-view" id="live" alt="Live view of the agent's browser" />
+        <div class="live-placeholder" id="live-placeholder">Starting the agent’s browser…</div>
+      </section>
+    </div>
     <aside class="side">
       <h2>Transcript</h2>
       <ol data-testid="transcript" id="transcript" class="transcript" aria-live="polite"></ol>

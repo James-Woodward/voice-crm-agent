@@ -54,3 +54,33 @@ test('shows budget message when the guard is exhausted', async ({ page }) => {
     await s.close();
   }
 });
+
+// Browser windows on common screens (the visible page area, below the tabs and address bar).
+for (const size of [{ width: 1920, height: 960 }, { width: 1536, height: 730 }, { width: 1366, height: 650 }]) {
+  test(`the whole app fits a ${size.width}×${size.height} window without scrolling`, async ({ browser }) => {
+    const page = await browser.newPage({ viewport: size });
+    await page.goto(`${srv.url}/?k=${KEY}`);
+    // Lay out the session screen as it is after Start (no session needed to check the layout).
+    await page.evaluate(() => {
+      document.getElementById('start-screen')!.hidden = true;
+      document.getElementById('app')!.hidden = false;
+      document.getElementById('controls')!.hidden = false;
+    });
+    const fits = await page.evaluate(() => {
+      const inView = (sel: string) => {
+        const r = document.querySelector(sel)!.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight && r.height > 0;
+      };
+      return {
+        noScroll: document.scrollingElement!.scrollHeight <= innerHeight,
+        header: inView('.top'),
+        live: inView('.live'),
+        transcriptTop: inView('.side h2'),
+        talk: inView('#ptt'),
+        status: inView('#status'),
+      };
+    });
+    expect(fits).toEqual({ noScroll: true, header: true, live: true, transcriptTop: true, talk: true, status: true });
+    await page.close();
+  });
+}
