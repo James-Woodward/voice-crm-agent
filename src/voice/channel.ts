@@ -53,6 +53,8 @@ export class VoiceChannel {
   private generation = 0;
   private chain: Promise<void> = Promise.resolve();
   private utteranceBytes = 0;
+  /** Connections this channel closed itself: their failure to open is not Deepgram's. */
+  private readonly closedHere = new WeakSet<SttLike>();
   private spokenChars = 0;
 
   constructor(private readonly d: VoiceDeps) {
@@ -85,9 +87,9 @@ export class VoiceChannel {
     try {
       await stt.start();
     } catch {
-      // Released or replaced while opening: pttEnd closed it, so the failure is ours, not Deepgram's.
-      if (this.stt !== stt) return;
-      this.stt = null;
+      // Closed here while opening (a release or a new press): the failure is ours, not Deepgram's.
+      if (this.closedHere.has(stt)) return;
+      if (this.stt === stt) this.stt = null;
       this.fallBack();
     }
   }
@@ -136,8 +138,13 @@ export class VoiceChannel {
   /** Closes a recording that will not be transcribed; the audio it sent is still billed. */
   private discard(stt: SttLike | null): void {
     if (!stt) return;
-    stt.close();
+    this.closeHere(stt);
     this.d.addCost(sttCostUsd(stt.audioSeconds));
+  }
+
+  private closeHere(stt: SttLike): void {
+    this.closedHere.add(stt);
+    stt.close();
   }
 
   async pttEnd(): Promise<void> {
@@ -150,7 +157,7 @@ export class VoiceChannel {
     } catch {
       /* treated as nothing heard */
     } finally {
-      stt.close();
+      this.closeHere(stt);
       this.d.addCost(sttCostUsd(stt.audioSeconds));
       this.prewarm();
     }

@@ -190,22 +190,29 @@ describe('VoiceChannel', () => {
     /** Opens after 500 ms; closing it first makes start() fail, like a terminated socket. */
     class SlowStt extends FakeStt {
       private fail: ((e: Error) => void) | null = null;
-      constructor(private readonly opensOk = true) { super(); }
+      private opening: Promise<void> | null = null;
+      /** waitsForOpen: finish() waits for the opening connection, like DeepgramStt. */
+      constructor(private readonly opensOk = true, private readonly waitsForOpen = false) { super(); }
       override start() {
         this.started = true;
-        return new Promise<void>((resolve, reject) => {
+        this.opening = new Promise<void>((resolve, reject) => {
           this.fail = reject;
           setTimeout(() => (this.opensOk ? resolve() : reject(new Error('handshake failed'))), 500);
         });
+        return this.opening;
+      }
+      override async finish() {
+        if (this.waitsForOpen) await this.opening?.catch(() => {});
+        return 'yes';
       }
       override close() { this.closed = true; this.fail?.(new Error('terminated')); }
     }
 
-    function slowChannel(opensOk = true) {
+    function slowChannel(opensOk = true, waitsForOpen = false) {
       const msgs: ServerMsg[] = [];
       const made: SlowStt[] = [];
       const ch = new VoiceChannel({
-        makeStt: () => { const x = new SlowStt(opensOk); made.push(x); return x; },
+        makeStt: () => { const x = new SlowStt(opensOk, waitsForOpen); made.push(x); return x; },
         synth: async (t) => Buffer.from(t),
         send: (m) => msgs.push(m),
         sendAudio: () => {},
@@ -226,6 +233,18 @@ describe('VoiceChannel', () => {
       await press;
       expect(ch.mode).toBe('deepgram');
       expect(msgs.some((m) => m.t === 'voice-mode' && m.mode === 'text')).toBe(false);
+    });
+
+    it('when Deepgram itself refuses the connection (a bad key), voice still switches to text', async () => {
+      const { ch, msgs } = slowChannel(false, true);
+      ch.announce();
+      await vi.advanceTimersByTimeAsync(61_000); // the warm connection is dropped
+      const press = ch.pttStart();
+      const release = ch.pttEnd();
+      await vi.advanceTimersByTimeAsync(1000);
+      await Promise.all([press, release]);
+      expect(ch.mode).toBe('text');
+      expect(msgs.some((m) => m.t === 'voice-mode' && m.mode === 'text')).toBe(true);
     });
 
     it('when the warm connection then fails to open, no new connection is left open after the release', async () => {
