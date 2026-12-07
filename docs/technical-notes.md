@@ -108,8 +108,8 @@ Recognition of names is the real risk. In these runs "Anna Kessler" was heard as
 
 | Layer | What it covers | Result |
 |---|---|---|
-| Unit (Vitest) | Snapshot parsing, date conversion, agent loop with a fake model, voice channel with a fake Deepgram, budget, limits, background browser launch | 67/67 |
-| Browser (Playwright) | Snapshot and actions against EspoCRM pages | 14/14 |
+| Unit (Vitest) | Agent loop with a fake model, voice channel with a fake Deepgram, date conversion, budget, limits, background browser launch | 67/67 |
+| Browser (Playwright) | Snapshot parsing and actions against saved EspoCRM pages | 14/14 |
 | End-to-end, no model | Real server and live demo with a fake agent: access key, budget refusal, limits, page UI, voice UI, every action on real widgets | 27/27 |
 | Agent flows, real model | Each request type against the live demo, the outcome **checked independently** by Playwright reading the CRM, not by trusting the agent's reply | below |
 | Voice check | Synthetic speech → real server → real agent; checks the lead exists, the status changed, the answer came from the page, the agent asked first | 3 of 4 runs passed every check; the first predates the read-back rule |
