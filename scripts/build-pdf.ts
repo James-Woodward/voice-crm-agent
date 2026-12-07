@@ -14,17 +14,19 @@ const HTML_OUT = resolve('docs/.technical-notes.html');
 const PDF_OUT = resolve('docs/technical-notes.pdf');
 
 const CSS = `
-  @page { size: A4; margin: 18mm 17mm 18mm 17mm; }
-  body { font: 10.5pt/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: #1d2430; }
+  @page { size: A4; margin: 15mm 16mm 15mm 16mm; }
+  body { font: 10pt/1.45 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: #1d2430; }
   h1 { font-size: 21pt; margin: 0 0 2pt; }
   h1 + p { color: #5d6775; margin-top: 0; }
-  h2 { font-size: 14pt; margin: 18pt 0 6pt; padding-bottom: 3pt; border-bottom: 1px solid #dde1e7; break-after: avoid; }
+  h2 { font-size: 13.5pt; margin: 14pt 0 5pt; padding-bottom: 3pt; border-bottom: 1px solid #dde1e7; break-after: avoid; }
   h3 { font-size: 11.5pt; margin: 12pt 0 4pt; break-after: avoid; }
   p, li { orphans: 3; widows: 3; }
+  p:has(+ ul), p:has(+ ol) { break-after: avoid; }
   code { font: 9pt ui-monospace, Consolas, monospace; background: #f1f3f5; padding: 0 3px; border-radius: 3px; }
   pre { background: #f6f7f9; border: 1px solid #e3e6ea; border-radius: 6px; padding: 8px 10px; font-size: 8.5pt; line-height: 1.4; white-space: pre-wrap; break-inside: avoid; }
   pre code { background: none; padding: 0; }
-  table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; font-size: 9.5pt; break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; font-size: 9.5pt; }
+  tr { break-inside: avoid; }
   th, td { border: 1px solid #dde1e7; padding: 4px 7px; text-align: left; vertical-align: top; }
   th { background: #f6f7f9; }
   img { max-width: 100%; border: 1px solid #dde1e7; border-radius: 6px; break-inside: avoid; }
@@ -46,7 +48,7 @@ await page.pdf({
   path: PDF_OUT,
   format: 'A4',
   printBackground: true,
-  margin: { top: '18mm', bottom: '18mm', left: '17mm', right: '17mm' },
+  margin: { top: '15mm', bottom: '15mm', left: '16mm', right: '16mm' },
   displayHeaderFooter: true,
   headerTemplate: '<span></span>',
   footerTemplate: '<div style="font-size:8px;width:100%;text-align:center;color:#888">Voice CRM Agent — technical notes · <span class="pageNumber"></span>/<span class="totalPages"></span></div>',

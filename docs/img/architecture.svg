@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 380" width="800" height="380" font-family="Segoe UI, system-ui, -apple-system, Roboto, sans-serif" font-size="12" fill="#1d2430">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5d6775"/>
+    </marker>
+  </defs>
+
+  <!-- Visitor's browser -->
+  <rect x="10" y="95" width="185" height="150" rx="8" fill="#f6f7f9" stroke="#c9ced6"/>
+  <text x="102" y="118" text-anchor="middle" font-weight="600">Visitor's browser</text>
+  <text x="22" y="143">Live view of the CRM</text>
+  <text x="22" y="163">Transcript and step log</text>
+  <text x="22" y="183">Hold to talk: mic → 16 kHz PCM</text>
+  <text x="22" y="203">Plays spoken replies (MP3)</text>
+  <text x="22" y="223">Or type a request</text>
+
+  <!-- Fly machine -->
+  <rect x="235" y="8" width="340" height="364" rx="10" fill="none" stroke="#8a94a3" stroke-dasharray="5 4"/>
+  <text x="405" y="27" text-anchor="middle" font-size="11" fill="#5d6775">Fly.io machine · Frankfurt · suspends when idle</text>
+
+  <!-- Node server -->
+  <rect x="250" y="38" width="310" height="196" rx="8" fill="#f6f7f9" stroke="#c9ced6"/>
+  <text x="405" y="58" text-anchor="middle" font-weight="600">Node server (TypeScript)</text>
+  <text x="405" y="76" text-anchor="middle" font-size="11" fill="#5d6775">one session per visitor</text>
+  <rect x="265" y="88" width="280" height="38" rx="6" fill="#fff" stroke="#c9ced6"/>
+  <text x="405" y="105" text-anchor="middle" font-weight="600">Agent loop</text>
+  <text x="405" y="119" text-anchor="middle" font-size="11" fill="#5d6775">Claude tool use: read page → act → check</text>
+  <rect x="265" y="134" width="280" height="38" rx="6" fill="#fff" stroke="#c9ced6"/>
+  <text x="405" y="151" text-anchor="middle" font-weight="600">Voice channel</text>
+  <text x="405" y="165" text-anchor="middle" font-size="11" fill="#5d6775">speech → text → agent → sentences → speech</text>
+  <rect x="265" y="180" width="280" height="38" rx="6" fill="#fff" stroke="#c9ced6"/>
+  <text x="405" y="197" text-anchor="middle" font-weight="600">Guards</text>
+  <text x="405" y="211" text-anchor="middle" font-size="11" fill="#5d6775">access key · spending cap · session limits</text>
+
+  <!-- Chromium -->
+  <rect x="250" y="270" width="310" height="88" rx="8" fill="#f6f7f9" stroke="#c9ced6"/>
+  <text x="405" y="292" text-anchor="middle" font-weight="600">Chromium (Playwright)</text>
+  <text x="405" y="312" text-anchor="middle" font-size="11" fill="#5d6775">one logged-in, isolated context per visitor</text>
+  <text x="405" y="328" text-anchor="middle" font-size="11" fill="#5d6775">accessibility snapshot · clicks and typing</text>
+  <text x="405" y="344" text-anchor="middle" font-size="11" fill="#5d6775">CDP screencast → JPEG frames</text>
+
+  <!-- External services -->
+  <rect x="620" y="58" width="170" height="54" rx="8" fill="#fff4ec" stroke="#e8590c"/>
+  <text x="705" y="80" text-anchor="middle" font-weight="600">Claude API</text>
+  <text x="705" y="98" text-anchor="middle" font-size="11" fill="#5d6775">Haiku 5.5, effort high</text>
+  <rect x="620" y="140" width="170" height="54" rx="8" fill="#fff4ec" stroke="#e8590c"/>
+  <text x="705" y="162" text-anchor="middle" font-weight="600">Deepgram</text>
+  <text x="705" y="180" text-anchor="middle" font-size="11" fill="#5d6775">Nova-3 STT · Aura-2 TTS</text>
+  <rect x="620" y="287" width="170" height="54" rx="8" fill="#fff4ec" stroke="#e8590c"/>
+  <text x="705" y="309" text-anchor="middle" font-weight="600">EspoCRM demo</text>
+  <text x="705" y="327" text-anchor="middle" font-size="11" fill="#5d6775">public, shared, resets its data</text>
+
+  <!-- Arrows -->
+  <line x1="197" y1="160" x2="263" y2="160" stroke="#5d6775" stroke-width="1.5" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text x="102" y="266" text-anchor="middle" font-size="11" fill="#5d6775">One WebSocket per visitor:</text>
+  <text x="102" y="280" text-anchor="middle" font-size="11" fill="#5d6775">audio, text, steps, frames</text>
+
+  <line x1="547" y1="107" x2="618" y2="86" stroke="#5d6775" stroke-width="1.5" marker-start="url(#a)" marker-end="url(#a)"/>
+  <line x1="547" y1="153" x2="618" y2="166" stroke="#5d6775" stroke-width="1.5" marker-start="url(#a)" marker-end="url(#a)"/>
+  <line x1="405" y1="236" x2="405" y2="268" stroke="#5d6775" stroke-width="1.5" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text x="413" y="256" font-size="11" fill="#5d6775">7 browser tools</text>
+  <line x1="562" y1="314" x2="618" y2="314" stroke="#5d6775" stroke-width="1.5" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text x="590" y="306" text-anchor="middle" font-size="11" fill="#5d6775">HTTPS</text>
+</svg>
