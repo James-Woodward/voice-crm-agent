@@ -6,7 +6,7 @@ James Jovani · December 2026 · for the *Software Engineer (Voice AI & Browser 
 
 A voice agent that operates the public EspoCRM demo. You open a link, hold a button (or the space bar) and say what you want: "Create a lead for Anna Schmidt at Acme", "Find the account National Lumber and open its contacts". A real Chromium on the server reads the CRM page, clicks and types in it, and you watch it happen live while the agent answers out loud. Typing works as well as speaking.
 
-**Demo video (90 s):** [https://drive.google.com/file/d/1RvS6vnO_8bB3ovJBV7jztsIoqVJxNUi4/view](https://drive.google.com/file/d/1RvS6vnO_8bB3ovJBV7jztsIoqVJxNUi4/view?usp=sharing)
+**Demo video (90 s):** [https://drive.google.com/file/d/1msxeyoiDrjvFMxYK2OTahAJCqgA1rmSL/view](https://drive.google.com/file/d/1msxeyoiDrjvFMxYK2OTahAJCqgA1rmSL/view?usp=sharing)
 
 It is deliberately small: five tested request types, one shared browser, hard spending caps. The goal was something that works every time in front of a reviewer, with the reliability backed by tests rather than claims.
 
