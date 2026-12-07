@@ -9,7 +9,7 @@ import type { BudgetGuard } from './budget.js';
 import type { SessionLimiter } from './limits.js';
 import { parseClientMsg, type ClientMsg, type ServerMsg } from './protocol.js';
 import { startScreencast } from './screencast.js';
-import { ACK_TEXT, VoiceChannel } from '../voice/channel.js';
+import { ACK_PHRASES, VoiceChannel } from '../voice/channel.js';
 import { DeepgramStt } from '../voice/stt.js';
 import { rememberFixed, synthesize } from '../voice/tts.js';
 
@@ -18,7 +18,7 @@ const synthesizers = new Map<string, (text: string) => Promise<Buffer>>();
 function synthesizerFor(key: string, voice: string): (text: string) => Promise<Buffer> {
   let s = synthesizers.get(voice);
   if (!s) {
-    s = rememberFixed((text) => synthesize(text, key, voice), [ACK_TEXT]);
+    s = rememberFixed((text) => synthesize(text, key, voice), [...ACK_PHRASES]);
     synthesizers.set(voice, s);
   }
   return s;
@@ -200,7 +200,7 @@ export class VisitorSession {
   private makeVoice(): VoiceChannel {
     const key = this.d.cfg.deepgramApiKey;
     const synth = key ? synthesizerFor(key, this.d.cfg.ttsVoice) : null;
-    void synth?.(ACK_TEXT).catch(() => {}); // ready before the first request needs it
+    for (const p of ACK_PHRASES) void synth?.(p).catch(() => {}); // ready before the first request needs one
     return new VoiceChannel({
       makeStt: key ? () => new DeepgramStt(key) : null,
       synth,

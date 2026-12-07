@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import type { ServerMsg } from '../../src/server/protocol.js';
-import { VoiceChannel, type SttLike } from '../../src/voice/channel.js';
+import { ACK_PHRASES, VoiceChannel, type SttLike } from '../../src/voice/channel.js';
 
 class FakeStt extends EventEmitter implements SttLike {
   audioSeconds = 2;
@@ -46,8 +46,9 @@ describe('VoiceChannel', () => {
     const silent = setup();
     silent.ch.requestStarted();
     await vi.advanceTimersByTimeAsync(2000);
-    expect(silent.synthCalls).toEqual(['Okay, on it.']);
-    expect(silent.audio).toEqual(['mp3:Okay, on it.']);
+    expect(silent.synthCalls).toHaveLength(1);
+    expect(ACK_PHRASES).toContain(silent.synthCalls[0]);
+    expect(silent.audio).toEqual([`mp3:${silent.synthCalls[0]}`]);
 
     const quick = setup();
     quick.ch.requestStarted();
@@ -57,12 +58,26 @@ describe('VoiceChannel', () => {
     expect(quick.synthCalls).toEqual(['Opening Leads.']);
   });
 
+  it('varies the acknowledgement and never says the same one twice in a row', async () => {
+    const s = setup();
+    for (let i = 0; i < 12; i++) {
+      s.ch.requestStarted();
+      await vi.advanceTimersByTimeAsync(2000);
+      s.ch.requestEnded();
+    }
+    expect(s.synthCalls).toHaveLength(12);
+    for (const t of s.synthCalls) expect(ACK_PHRASES).toContain(t);
+    for (let i = 1; i < s.synthCalls.length; i++) expect(s.synthCalls[i]).not.toBe(s.synthCalls[i - 1]);
+    expect(new Set(s.synthCalls).size).toBeGreaterThan(2);
+  });
+
   it('acknowledges at most once per request', async () => {
     const s = setup();
     s.ch.requestStarted();
     await vi.advanceTimersByTimeAsync(5000);
     s.ch.requestEnded();
-    expect(s.synthCalls).toEqual(['Okay, on it.']);
+    expect(s.synthCalls).toHaveLength(1);
+    expect(ACK_PHRASES).toContain(s.synthCalls[0]);
   });
 
   it('sends spoken sentences in order even when synthesis finishes out of order', async () => {

@@ -43,7 +43,7 @@ It also:
 
 - **Reading the page.** Each request gives the model a compact text snapshot built from Playwright's accessibility snapshot. Every interactive element in it has a ref such as `e138`, and the model acts through seven tools: `snapshot`, `open`, `click`, `fill`, `select`, `press` and `screenshot`. Each action waits for EspoCRM to settle and returns the new snapshot, so the model checks every step before it reports success.
 - **Model.** Claude Haiku 5.5 (`claude-haiku-5-5`) at effort `high`, in a streaming tool loop with prompt caching.
-- **Voice.** Push-to-talk, with audio streamed to Deepgram Nova-3 over a connection opened before you press. Replies are spoken with Deepgram Aura-2, one sentence at a time, so the first sentence plays while the agent keeps working. If the agent hasn't spoken 1.5 s after you let go, a short "Okay, on it." covers the wait. Pressing talk again interrupts the agent.
+- **Voice.** Push-to-talk, with audio streamed to Deepgram Nova-3 over a connection opened before you press. Replies are spoken with Deepgram Aura-2, one sentence at a time, so the first sentence plays while the agent keeps working. If the agent hasn't spoken 1.5 s after you let go, a short acknowledgement covers the wait ("Sure, one moment.", "Got it, give me a second." and a few others, never the same one twice in a row). Pressing talk again interrupts the agent.
 - **Keys stay on the server.** The visitor's browser only sends audio or text and receives frames, transcript, steps and speech.
 
 **Stack:**

@@ -23,7 +23,15 @@ export type VoiceDeps = {
 };
 
 export const ACK_AFTER_MS = 1_500;
-export const ACK_TEXT = 'Okay, on it.';
+/** Said when the agent is silent for 1.5 s; picked at random, never the same one twice in a row. */
+export const ACK_PHRASES = [
+  'Sure, one moment.',
+  'On it.',
+  'Got it, give me a second.',
+  'Alright, working on it.',
+  'Okay, let me do that.',
+  'Sure thing.',
+] as const;
 /** A pre-opened speech connection nobody uses is closed after this long. */
 export const WARM_IDLE_MS = 60_000;
 /** Audio past this length in one recording is not sent (and not billed). */
@@ -56,6 +64,7 @@ export class VoiceChannel {
   /** Connections this channel closed itself: their failure to open is not Deepgram's. */
   private readonly closedHere = new WeakSet<SttLike>();
   private spokenChars = 0;
+  private lastAck = '';
 
   constructor(private readonly d: VoiceDeps) {
     this.mode = d.makeStt && d.synth ? 'deepgram' : 'text';
@@ -176,8 +185,14 @@ export class VoiceChannel {
     if (this.mode !== 'deepgram') return;
     this.ackTimer = setTimeout(() => {
       this.ackTimer = null;
-      if (!this.spokeThisRequest) this.speak(ACK_TEXT);
+      if (!this.spokeThisRequest) this.speak(this.nextAck());
     }, ACK_AFTER_MS);
+  }
+
+  private nextAck(): string {
+    const choices = ACK_PHRASES.filter((p) => p !== this.lastAck);
+    this.lastAck = choices[Math.floor(Math.random() * choices.length)]!;
+    return this.lastAck;
   }
 
   requestEnded(): void {

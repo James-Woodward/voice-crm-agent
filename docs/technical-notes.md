@@ -83,7 +83,7 @@ The agent is a manual streaming tool loop over seven tools: `snapshot`, `open`, 
 - Before creating a record from a *spoken* request, it reads the names back as one question ("A lead for Anna Kessler at Brightwave, is that right?") and uses the user's correction or spelling. Typed requests skip this.
 - It asks before deleting, changing many records, or overwriting a value the user did not mention, and refuses anything outside the CRM in one sentence.
 
-**Speaking style.** The visitor watches every step, so the agent says at most one short sentence before it starts and then stays quiet until it is done. If nothing has been said 1.5 s after the visitor stops talking, the server plays a pre-synthesised "Okay, on it." Pressing the talk button while the agent works stops it and its speech (barge-in).
+**Speaking style.** The visitor watches every step, so the agent says at most one short sentence before it starts and then stays quiet until it is done. If nothing has been said 1.5 s after the visitor stops talking, the server plays a short pre-synthesised acknowledgement ("Sure, one moment.", "Got it, give me a second." and four others, never the same one twice in a row). The prompt asks for the tone of a friendly colleague who varies their wording, so confirmations do not sound like a form letter. Pressing the talk button while the agent works stops it and its speech (barge-in).
 
 **Long sessions.** With preserved thinking, Claude's earlier thinking blocks are only valid if the history is unchanged, so the history is append-only. Once it passes about 120k characters it is compacted once: old page snapshots and screenshots become placeholders and thinking blocks are dropped (which the API allows), and caching restarts from there.
 

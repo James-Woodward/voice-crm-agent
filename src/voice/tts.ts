@@ -16,7 +16,7 @@ export async function synthesize(text: string, apiKey: string, voice: string, op
 }
 
 /**
- * Wraps a synthesizer so phrases that never change (the "Okay, on it." acknowledgement) are made once
+ * Wraps a synthesizer so phrases that never change (the acknowledgement phrases) are made once
  * and reused: synthesis takes ~1–1.5 s, which otherwise lands on every acknowledgement. A failure is
  * not remembered.
  */
