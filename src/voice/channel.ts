@@ -18,12 +18,19 @@ export type VoiceDeps = {
   sendAudio: (mp3: Buffer) => void;
   onFinalTranscript: (text: string) => void;
   addCost: (usd: number) => void;
+  /** False once the spending limit is reached: nothing more is recorded or synthesized. */
+  canSpend?: () => boolean;
 };
 
 export const ACK_AFTER_MS = 1_500;
 export const ACK_TEXT = 'Okay, on it.';
 /** A pre-opened speech connection nobody uses is closed after this long. */
 export const WARM_IDLE_MS = 60_000;
+/** Audio past this length in one recording is not sent (and not billed). */
+export const MAX_UTTERANCE_S = 60;
+/** Speech per request; sentences past it appear in the transcript only. */
+export const MAX_SPOKEN_CHARS_PER_REQUEST = 600;
+const PCM_BYTES_PER_S = 16_000 * 2;
 
 type Warm = { stt: SttLike; ready: Promise<boolean>; openedAt: number | null; timer: NodeJS.Timeout };
 
@@ -45,6 +52,8 @@ export class VoiceChannel {
   private spokeThisRequest = false;
   private generation = 0;
   private chain: Promise<void> = Promise.resolve();
+  private utteranceBytes = 0;
+  private spokenChars = 0;
 
   constructor(private readonly d: VoiceDeps) {
     this.mode = d.makeStt && d.synth ? 'deepgram' : 'text';
@@ -58,7 +67,12 @@ export class VoiceChannel {
   async pttStart(): Promise<void> {
     this.interrupt();
     if (this.mode !== 'deepgram' || !this.d.makeStt) return this.d.send({ t: 'voice-mode', mode: 'text' });
-    this.stt?.close();
+    if (this.d.canSpend && !this.d.canSpend()) {
+      return this.d.send({ t: 'error', message: 'The demo has reached its spending limit, so speech is off.' });
+    }
+    this.discard(this.stt); // pressed again without a release
+    this.stt = null;
+    this.utteranceBytes = 0;
     const warm = this.takeWarm();
     if (warm) {
       this.listen(warm.stt);
@@ -114,7 +128,16 @@ export class VoiceChannel {
   }
 
   audio(pcm16: Buffer): void {
-    this.stt?.send(pcm16);
+    if (!this.stt || this.utteranceBytes + pcm16.length > MAX_UTTERANCE_S * PCM_BYTES_PER_S) return;
+    this.utteranceBytes += pcm16.length;
+    this.stt.send(pcm16);
+  }
+
+  /** Closes a recording that will not be transcribed; the audio it sent is still billed. */
+  private discard(stt: SttLike | null): void {
+    if (!stt) return;
+    stt.close();
+    this.d.addCost(sttCostUsd(stt.audioSeconds));
   }
 
   async pttEnd(): Promise<void> {
@@ -141,6 +164,7 @@ export class VoiceChannel {
   /** Call when the agent starts a request: arms the 1.5 s acknowledgement. */
   requestStarted(): void {
     this.spokeThisRequest = false;
+    this.spokenChars = 0;
     this.clearAck();
     if (this.mode !== 'deepgram') return;
     this.ackTimer = setTimeout(() => {
@@ -169,12 +193,15 @@ export class VoiceChannel {
   close(): void {
     this.interrupt();
     this.dropWarm();
-    this.stt?.close();
+    this.discard(this.stt);
     this.stt = null;
   }
 
   private speak(text: string): void {
     if (this.mode !== 'deepgram' || !this.d.synth) return;
+    if (this.d.canSpend && !this.d.canSpend()) return;
+    if (this.spokenChars + text.length > MAX_SPOKEN_CHARS_PER_REQUEST) return;
+    this.spokenChars += text.length;
     const gen = this.generation;
     this.d.addCost(ttsCostUsd(text.length));
     const audio = this.d.synth(text); // synthesize in parallel, deliver in order

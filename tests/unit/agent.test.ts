@@ -247,6 +247,17 @@ describe('Agent', () => {
     });
   });
 
+  it('stops before the next model turn once the spending limit is reached', async () => {
+    const fake = new FakeStreamer([toolUse('open', { route: '#Lead' }), toolUse('click', { ref: 'e1' }), endTurn('never')]);
+    let turns = 0;
+    const limited = Object.assign(new Sink(), { canContinue: () => turns++ < 1 });
+    const r = await new Agent({ actions: fakeActions, client: fake, cfg }).handle('x', limited);
+    expect(fake.params).toHaveLength(1);
+    expect(fakeActions.calls).toEqual([['open', '#Lead']]);
+    expect(r.stopped).toBe('cap');
+    expect(limited.said.join(' ')).toMatch(/spending limit/i);
+  });
+
   it('returns the screenshot as an image block', async () => {
     const fake = new FakeStreamer([toolUse('screenshot', {}), endTurn('I see it.')]);
     await new Agent({ actions: fakeActions, client: fake, cfg }).handle('x', sink);

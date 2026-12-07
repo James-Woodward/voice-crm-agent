@@ -15,7 +15,7 @@ class FakeStt extends EventEmitter implements SttLike {
   close() { this.closed = true; }
 }
 
-function setup(over: { stt?: FakeStt | null; synth?: (t: string) => Promise<Buffer>; fresh?: boolean } = {}) {
+function setup(over: { stt?: FakeStt | null; synth?: (t: string) => Promise<Buffer>; fresh?: boolean; canSpend?: () => boolean } = {}) {
   const msgs: ServerMsg[] = [];
   const audio: string[] = [];
   const finals: string[] = [];
@@ -31,6 +31,7 @@ function setup(over: { stt?: FakeStt | null; synth?: (t: string) => Promise<Buff
     sendAudio: (b) => audio.push(b.toString()),
     onFinalTranscript: (t) => finals.push(t),
     addCost: (usd) => { cost += usd; },
+    ...(over.canSpend ? { canSpend: over.canSpend } : {}),
   });
   return { ch, msgs, audio, finals, synthCalls, stt, made, cost: () => cost };
 }
@@ -180,9 +181,9 @@ describe('VoiceChannel', () => {
 
   it('adds speech synthesis cost per character', async () => {
     const s = setup();
-    s.ch.say('x'.repeat(1000));
+    s.ch.say('x'.repeat(500));
     await flush();
-    expect(s.cost()).toBeCloseTo(0.03);
+    expect(s.cost()).toBeCloseTo(0.015, 8);
   });
 
   describe('a quick release while the speech connection is still opening', () => {
@@ -236,6 +237,59 @@ describe('VoiceChannel', () => {
       await press;
       expect(made).toHaveLength(2);
       expect(made[0]!.closed).toBe(true);
+    });
+  });
+
+  describe('spending inside a session', () => {
+    it('a recording dropped by a new press is still charged', async () => {
+      const s = setup({ fresh: true });
+      await s.ch.pttStart();
+      s.ch.audio(Buffer.alloc(640));
+      await s.ch.pttStart(); // pressed again without a release: the first recording is dropped
+      expect(s.made[0]!.closed).toBe(true);
+      expect(s.cost()).toBeCloseTo((2 / 60) * 0.0077, 8); // FakeStt reports 2 s of audio
+    });
+
+    it('a recording dropped by the session ending is still charged', async () => {
+      const s = setup({ fresh: true });
+      await s.ch.pttStart();
+      s.ch.audio(Buffer.alloc(640));
+      s.ch.close();
+      expect(s.cost()).toBeCloseTo((2 / 60) * 0.0077, 8);
+    });
+
+    it('one recording is capped at 60 s of audio', async () => {
+      const s = setup({ fresh: true });
+      await s.ch.pttStart();
+      const second = Buffer.alloc(32_000); // 1 s of 16 kHz PCM16
+      for (let i = 0; i < 90; i++) s.ch.audio(second);
+      expect(s.made[0]!.sent).toHaveLength(60);
+    });
+
+    it('speech for one request is capped; the rest stays text only', async () => {
+      const s = setup();
+      s.ch.requestStarted();
+      for (let i = 0; i < 20; i++) s.ch.say(`${'x'.repeat(99)}.`); // 2,000 characters
+      await flush();
+      const spoken = s.synthCalls.join('').length;
+      expect(spoken).toBeLessThanOrEqual(600);
+      expect(spoken).toBeGreaterThan(0);
+      s.ch.requestStarted(); // the next request may speak again
+      s.ch.say('Done.');
+      await flush();
+      expect(s.synthCalls[s.synthCalls.length - 1]).toBe('Done.');
+    });
+
+    it('once the budget is spent, nothing more is synthesized and a press is refused', async () => {
+      let spent = false;
+      const s = setup({ fresh: true, canSpend: () => !spent });
+      spent = true;
+      s.ch.say('Hello there.');
+      await flush();
+      expect(s.synthCalls).toEqual([]);
+      await s.ch.pttStart();
+      expect(s.made).toHaveLength(0);
+      expect(s.msgs.some((m) => m.t === 'error')).toBe(true);
     });
   });
 });

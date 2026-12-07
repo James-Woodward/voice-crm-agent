@@ -13,6 +13,8 @@ export interface AgentSink {
   usage(u: Anthropic.Usage, model: string): void;
   /** Why a request failed (API or loop error); the visitor only hears an apology. */
   error?(err: unknown): void;
+  /** False once the spending limit is reached; checked before every model turn. */
+  canContinue?(): boolean;
 }
 
 /** The part of `client.messages` the agent uses; tests pass a fake. */
@@ -73,6 +75,11 @@ export class Agent {
     try {
       for (;;) {
         if (signal?.aborted) return this.abort(rollback, toolCalls);
+        if (sink.canContinue && !sink.canContinue()) {
+          const reply = "I've reached this demo's spending limit, so I have to stop here.";
+          sink.say(reply);
+          return { reply, toolCalls, stopped: 'cap' };
+        }
         const chunker = new SentenceChunker();
         const stream = this.client.stream(
           {

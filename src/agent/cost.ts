@@ -7,13 +7,19 @@ export const CLAUDE_PRICES: Record<string, [number, number]> = {
   'claude-opus-5-5': [4, 20],
 };
 const FALLBACK_PRICE: [number, number] = [4, 20]; // unknown model: assume the most expensive, never under-count
+/** Models with a second rate card for long prompts: prompts over `above` tokens cost `prices`. */
+const LONG_CONTEXT: Record<string, { above: number; prices: [number, number] }> = {
+  'claude-haiku-5-5': { above: 100_000, prices: [0.5, 2.5] },
+};
 
 /** Deepgram list prices. Check https://deepgram.com/pricing. */
 export const DEEPGRAM_STT_USD_PER_MIN = 0.0077; // Nova-3 streaming
 export const DEEPGRAM_TTS_USD_PER_1K_CHARS = 0.03; // Aura-2
 
 export function costUsd(u: Anthropic.Usage, model: string): number {
-  const [inPrice, outPrice] = CLAUDE_PRICES[model] ?? FALLBACK_PRICE;
+  const prompt = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+  const long = LONG_CONTEXT[model];
+  const [inPrice, outPrice] = long && prompt > long.above ? long.prices : (CLAUDE_PRICES[model] ?? FALLBACK_PRICE);
   const perToken = (usd: number) => usd / 1_000_000;
   return (
     u.input_tokens * perToken(inPrice) +

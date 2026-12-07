@@ -170,6 +170,7 @@ export class VisitorSession {
       step: (s) => this.send({ t: 'step', tool: s.tool, summary: summarize(s.tool, s.input, s.message, s.ok), ok: s.ok }),
       usage: (u, model) => this.d.budget.add(costUsd(u, model)),
       error: (e) => this.d.log?.(`agent error: ${e instanceof Error ? e.message : String(e)}`),
+      canContinue: () => this.d.budget.canStart(),
     };
     try {
       const r = await this.agent.handle(text, sink, ctrl.signal, opts);
@@ -209,6 +210,7 @@ export class VisitorSession {
       },
       onFinalTranscript: (text) => void this.request(text, { spoken: true }),
       addCost: (usd) => this.d.budget.add(usd),
+      canSpend: () => this.d.budget.canStart(),
     });
   }
 
