@@ -64,13 +64,16 @@ export class VoiceChannel {
       this.listen(warm.stt);
       if (await warm.ready) return this.chargeIdle(warm);
       warm.stt.close(); // it never opened: start a fresh one below
+      if (this.stt !== warm.stt) return; // released (or pressed again) while it was opening: nothing to replace
     }
     const stt = this.d.makeStt();
     this.listen(stt);
     try {
       await stt.start();
     } catch {
-      if (this.stt === stt) this.stt = null;
+      // Released or replaced while opening: pttEnd closed it, so the failure is ours, not Deepgram's.
+      if (this.stt !== stt) return;
+      this.stt = null;
       this.fallBack();
     }
   }

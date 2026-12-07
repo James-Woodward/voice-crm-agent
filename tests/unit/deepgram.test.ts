@@ -14,6 +14,30 @@ function listen(s: Server): Promise<string> {
 }
 
 describe('DeepgramStt', () => {
+  it('finish() while the connection is still opening waits for it and sends the audio buffered meanwhile', async () => {
+    let audioBytes = 0;
+    const http = createServer();
+    // The handshake takes 300 ms, like a cold connection to the real service.
+    const wss = new WebSocketServer({ server: http, verifyClient: (_info, cb) => void setTimeout(() => cb(true), 300) });
+    wss.on('connection', (ws) => {
+      ws.on('message', (data, isBinary) => {
+        if (isBinary) { audioBytes += (data as Buffer).length; return; }
+        const m = JSON.parse(String(data)) as { type: string };
+        if (m.type === 'Finalize') ws.send(JSON.stringify({ type: 'Results', is_final: true, from_finalize: true, channel: { alternatives: [{ transcript: 'Yes.' }] } }));
+        if (m.type === 'CloseStream') ws.close();
+      });
+    });
+    const host = await listen(http);
+    const stt = new DeepgramStt('secret', [], { baseUrl: `ws://${host}/v1/listen` });
+    const opening = stt.start();
+    stt.send(Buffer.alloc(22400)); // a 0.7 s "yes", released before the connection is open
+    const text = await stt.finish();
+    await opening;
+    expect(text).toBe('Yes.');
+    expect(audioBytes).toBe(22400);
+    wss.close();
+  });
+
   it('speaks the Deepgram streaming protocol and joins final results', async () => {
     const seen: { url?: string; auth?: string; audioBytes: number; control: string[] } = { audioBytes: 0, control: [] };
     const http = createServer();

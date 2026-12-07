@@ -28,6 +28,7 @@ export class DeepgramStt extends EventEmitter {
   private finalizing = false;
   private keepAlive: NodeJS.Timeout | null = null;
   private lastAudioAt = 0;
+  private opening: Promise<void> | null = null;
 
   constructor(
     private readonly apiKey: string,
@@ -49,7 +50,7 @@ export class DeepgramStt extends EventEmitter {
     };
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
     for (const t of this.keyterms) url.searchParams.append('keyterm', t);
-    return new Promise((resolve, reject) => {
+    this.opening = new Promise((resolve, reject) => {
       const ws = new WebSocket(url, { headers: { Authorization: `Token ${this.apiKey}` } });
       this.ws = ws;
       ws.once('unexpected-response', (_req, res) => reject(new Error(`Deepgram STT refused: HTTP ${res.statusCode}`)));
@@ -70,6 +71,7 @@ export class DeepgramStt extends EventEmitter {
         this.finalized?.();
       });
     });
+    return this.opening;
   }
 
   send(pcm16: Buffer): void {
@@ -80,6 +82,9 @@ export class DeepgramStt extends EventEmitter {
   }
 
   async finish(): Promise<string> {
+    // Released before the connection opened (a short "yes" on a cold connection): wait for it, so the
+    // audio buffered meanwhile is sent and transcribed instead of thrown away.
+    if (this.ws?.readyState === WebSocket.CONNECTING && this.opening) await this.opening.catch(() => {});
     this.stopKeepAlive();
     const ws = this.ws;
     if (ws?.readyState === WebSocket.OPEN) {

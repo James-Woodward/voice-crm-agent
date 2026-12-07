@@ -184,4 +184,58 @@ describe('VoiceChannel', () => {
     await flush();
     expect(s.cost()).toBeCloseTo(0.03);
   });
+
+  describe('a quick release while the speech connection is still opening', () => {
+    /** Opens after 500 ms; closing it first makes start() fail, like a terminated socket. */
+    class SlowStt extends FakeStt {
+      private fail: ((e: Error) => void) | null = null;
+      constructor(private readonly opensOk = true) { super(); }
+      override start() {
+        this.started = true;
+        return new Promise<void>((resolve, reject) => {
+          this.fail = reject;
+          setTimeout(() => (this.opensOk ? resolve() : reject(new Error('handshake failed'))), 500);
+        });
+      }
+      override close() { this.closed = true; this.fail?.(new Error('terminated')); }
+    }
+
+    function slowChannel(opensOk = true) {
+      const msgs: ServerMsg[] = [];
+      const made: SlowStt[] = [];
+      const ch = new VoiceChannel({
+        makeStt: () => { const x = new SlowStt(opensOk); made.push(x); return x; },
+        synth: async (t) => Buffer.from(t),
+        send: (m) => msgs.push(m),
+        sendAudio: () => {},
+        onFinalTranscript: () => {},
+        addCost: () => {},
+      });
+      return { ch, msgs, made };
+    }
+
+    it('on a cold connection (the warm one was dropped after 60 s) does not switch voice off', async () => {
+      const { ch, msgs } = slowChannel();
+      ch.announce();
+      await vi.advanceTimersByTimeAsync(61_000); // the warm connection is dropped
+      const press = ch.pttStart();
+      ch.audio(Buffer.alloc(22400));
+      await ch.pttEnd();
+      await vi.advanceTimersByTimeAsync(1000);
+      await press;
+      expect(ch.mode).toBe('deepgram');
+      expect(msgs.some((m) => m.t === 'voice-mode' && m.mode === 'text')).toBe(false);
+    });
+
+    it('when the warm connection then fails to open, no new connection is left open after the release', async () => {
+      const { ch, made } = slowChannel(false);
+      ch.announce(); // made[0]: warm, will fail
+      const press = ch.pttStart();
+      await ch.pttEnd(); // made[1]: the next warm connection
+      await vi.advanceTimersByTimeAsync(1000);
+      await press;
+      expect(made).toHaveLength(2);
+      expect(made[0]!.closed).toBe(true);
+    });
+  });
 });
