@@ -191,6 +191,62 @@ describe('Agent', () => {
     expect(fake.params).toHaveLength(1);
   });
 
+  describe('interrupted by the user (barge-in)', () => {
+    /** Every tool_use the model is shown has exactly one tool_result. */
+    function pairedToolCalls(params: Anthropic.MessageStreamParams): boolean {
+      const blocks = params.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : []));
+      const uses = blocks.filter((b) => b.type === 'tool_use').map((b) => (b as Anthropic.ToolUseBlockParam).id);
+      const results = blocks.filter((b) => b.type === 'tool_result').map((b) => (b as Anthropic.ToolResultBlockParam).tool_use_id);
+      return uses.length > 0 && JSON.stringify(uses) === JSON.stringify(results);
+    }
+
+    it('after a step ran, the next request still sees that step and that it was interrupted', async () => {
+      const ctrl = new AbortController();
+      const fake = new FakeStreamer([toolUse('open', { route: '#Lead/create' }), endTurn('Okay.')]);
+      class AbortingActions extends FakeActions { override open(r: string) { ctrl.abort(); return super.open(r); } }
+      const agent = new Agent({ actions: new AbortingActions(), client: fake, cfg });
+      expect((await agent.handle('Create a lead for Anna Schmidt', sink, ctrl.signal)).stopped).toBe('aborted');
+      await agent.handle('Wait, add her email too', sink);
+      const next = fake.params[1]!;
+      const sent = JSON.stringify(next.messages);
+      expect(sent).toContain('Create a lead for Anna Schmidt');
+      expect(sent).toContain('#Lead/create');
+      expect(pairedToolCalls(next)).toBe(true);
+      const last = next.messages[next.messages.length - 1]!;
+      expect(String(last.content)).toMatch(/interrupted/i);
+      expect(String(last.content)).toContain('Wait, add her email too');
+    });
+
+    it('tool calls that had not run yet are reported as not run', async () => {
+      const ctrl = new AbortController();
+      const two = msg([
+        { type: 'tool_use', id: 'ta', name: 'open', input: { route: '#Lead/create' } } as Anthropic.ToolUseBlock,
+        { type: 'tool_use', id: 'tb', name: 'click', input: { ref: 'e1' } } as Anthropic.ToolUseBlock,
+      ], 'tool_use');
+      const fake = new FakeStreamer([two, endTurn('Okay.')]);
+      class AbortingActions extends FakeActions { override open(r: string) { ctrl.abort(); return super.open(r); } }
+      const actions = new AbortingActions();
+      const agent = new Agent({ actions, client: fake, cfg });
+      await agent.handle('x', sink, ctrl.signal);
+      await agent.handle('y', sink);
+      expect(actions.calls).toEqual([['open', '#Lead/create']]);
+      expect(pairedToolCalls(fake.params[1]!)).toBe(true);
+      expect(JSON.stringify(fake.lastToolResult(1))).toContain('Not run');
+    });
+
+    it('before any step ran, the interrupted request leaves no trace', async () => {
+      const ctrl = new AbortController();
+      ctrl.abort();
+      const fake = new FakeStreamer([endTurn('Hello.')]);
+      const agent = new Agent({ actions: fakeActions, client: fake, cfg });
+      expect((await agent.handle('first', sink, ctrl.signal)).stopped).toBe('aborted');
+      await agent.handle('second', sink);
+      expect(fake.params).toHaveLength(1);
+      expect(fake.params[0]!.messages).toHaveLength(1);
+      expect(String(fake.params[0]!.messages[0]!.content)).not.toMatch(/interrupted/i);
+    });
+  });
+
   it('returns the screenshot as an image block', async () => {
     const fake = new FakeStreamer([toolUse('screenshot', {}), endTurn('I see it.')]);
     await new Agent({ actions: fakeActions, client: fake, cfg }).handle('x', sink);

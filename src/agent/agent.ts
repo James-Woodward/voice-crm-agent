@@ -43,6 +43,8 @@ export class Agent {
   /** Fixed for the agent's life: the history replayed to the model must never change (see compactIfLarge). */
   private readonly system = systemPrompt();
   private messages: Anthropic.MessageParam[] = [];
+  /** The last request was interrupted after it changed something; the next one says so. */
+  private interrupted = false;
 
   constructor(opts: {
     actions: AgentActions;
@@ -62,7 +64,9 @@ export class Agent {
     this.compactIfLarge();
     const page = await this.actions.snapshot();
     const heard = opts.spoken ? '\n(Spoken request, via speech recognition: names may be misheard.)' : '';
-    this.messages.push({ role: 'user', content: `${userText}${heard}\n\n<current_page>\n${page.snapshot.text}\n</current_page>` });
+    const note = this.interrupted ? '(The user interrupted the previous request; the steps above are all that was done.)\n' : '';
+    this.interrupted = false;
+    this.messages.push({ role: 'user', content: `${note}${userText}${heard}\n\n<current_page>\n${page.snapshot.text}\n</current_page>` });
 
     let toolCalls = 0;
     let unparseable = 0;
@@ -114,7 +118,7 @@ export class Agent {
         const results: Anthropic.ToolResultBlockParam[] = [];
         let capped = false;
         for (const use of toolUses) {
-          if (signal?.aborted) return this.abort(rollback, toolCalls);
+          if (signal?.aborted) return this.abort(rollback, toolCalls, { uses: toolUses, results });
           if (toolCalls >= this.cfg.maxToolCallsPerRequest) {
             capped = true;
             results.push({ type: 'tool_result', tool_use_id: use.id, is_error: true, content: 'Step limit reached; not run.' });
@@ -123,7 +127,7 @@ export class Agent {
           toolCalls++;
           results.push(await this.runTool(use, sink));
         }
-        if (signal?.aborted) return this.abort(rollback, toolCalls);
+        if (signal?.aborted) return this.abort(rollback, toolCalls, { uses: toolUses, results });
         this.messages.push({ role: 'user', content: results });
 
         if (capped || toolCalls >= this.cfg.maxToolCallsPerRequest) {
@@ -209,8 +213,28 @@ export class Agent {
     }
   }
 
-  private abort(rollback: number, toolCalls: number): AgentResult {
-    this.messages.length = rollback;
+  /**
+   * Stops for a barge-in. If no CRM step ran, the request leaves no trace. Otherwise the steps that ran
+   * stay in the history (they changed the shared CRM, and a follow-up such as "add her email" needs
+   * them): tool calls not run yet get a "not run" result, and the next request is told it was interrupted.
+   */
+  private abort(
+    rollback: number,
+    toolCalls: number,
+    pending?: { uses: Anthropic.ToolUseBlock[]; results: Anthropic.ToolResultBlockParam[] },
+  ): AgentResult {
+    if (toolCalls === 0) {
+      this.messages.length = rollback;
+      return { reply: '', toolCalls, stopped: 'aborted' };
+    }
+    if (pending) {
+      const answered = new Set(pending.results.map((r) => r.tool_use_id));
+      const notRun = pending.uses
+        .filter((u) => !answered.has(u.id))
+        .map((u): Anthropic.ToolResultBlockParam => ({ type: 'tool_result', tool_use_id: u.id, is_error: true, content: 'Not run: the user interrupted.' }));
+      this.messages.push({ role: 'user', content: [...pending.results, ...notRun] });
+    }
+    this.interrupted = true;
     return { reply: '', toolCalls, stopped: 'aborted' };
   }
 
