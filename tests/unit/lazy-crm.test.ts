@@ -7,12 +7,14 @@ import type { CrmBrowser } from '../../src/crm/browser.js';
 import { LazyCrm } from '../../src/crm/lazy.js';
 import { startServer } from '../../src/server/index.js';
 
-type Fake = CrmBrowser & { closed: number; pages: number };
+type Fake = CrmBrowser & { closed: number; pages: number; connected: boolean };
 
 function fakeBrowser(): Fake {
   const f = {
     closed: 0,
     pages: 0,
+    connected: true,
+    isConnected() { return f.connected; },
     openContexts: 2,
     async newPage() { f.pages++; return { context: {}, page: {} }; },
     async close() { f.closed++; },
@@ -76,6 +78,29 @@ describe('LazyCrm', () => {
     d.resolve(browser);
     await closing;
     expect(browser.closed).toBe(1);
+  });
+
+  it('a browser that died (Chromium crashed) is replaced on the next page', async () => {
+    const first = fakeBrowser();
+    const second = fakeBrowser();
+    let launches = 0;
+    const lazy = new LazyCrm(async () => (++launches === 1 ? first : second));
+    await lazy.newPage();
+    first.connected = false;
+    await lazy.newPage();
+    expect(launches).toBe(2);
+    expect(second.pages).toBe(1);
+    expect(first.closed).toBe(1);
+  });
+
+  it('two pages asked for at once after a crash share one relaunch', async () => {
+    const first = fakeBrowser();
+    let launches = 0;
+    const lazy = new LazyCrm(async () => (++launches === 1 ? first : fakeBrowser()));
+    await lazy.newPage();
+    first.connected = false;
+    await Promise.all([lazy.newPage(), lazy.newPage()]);
+    expect(launches).toBe(2);
   });
 
   it('close after a failed launch resolves without launching again', async () => {

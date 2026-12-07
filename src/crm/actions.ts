@@ -1,4 +1,5 @@
 import type { Locator, Page } from 'playwright';
+import { isCrmUrl } from './browser.js';
 import { ensureLoggedIn, isLoginScreen } from './login.js';
 import { waitForSettle } from './settle.js';
 import { takeSnapshot, type PageSnapshot } from './snapshot.js';
@@ -225,8 +226,24 @@ export class CrmActions {
         await waitForSettle(this.page);
         if (!repeatable) return this.fail('The CRM session had expired and was restored; take a new snapshot and try again.');
       }
-      await act();
-      await waitForSettle(this.page);
+      const before = this.page.url();
+      let popup = false;
+      const onPopup = () => { popup = true; };
+      this.page.on('popup', onPopup);
+      try {
+        await act();
+        await waitForSettle(this.page);
+      } finally {
+        this.page.off('popup', onPopup);
+      }
+      if (popup || !isCrmUrl(this.page.url(), new URL(this.baseUrl).origin)) {
+        // The browser context blocks other sites; put the page back where it was.
+        if (this.page.url() !== before) {
+          await this.page.goto(before, { waitUntil: 'domcontentloaded' });
+          await waitForSettle(this.page);
+        }
+        return this.fail('That link leads outside the CRM, so it was not opened. Only CRM pages can be used.');
+      }
       if (await isLoginScreen(this.page)) {
         await ensureLoggedIn(this.page, this.baseUrl);
         await waitForSettle(this.page);

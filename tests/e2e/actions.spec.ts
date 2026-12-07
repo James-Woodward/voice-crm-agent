@@ -97,3 +97,35 @@ test('a navigation settles only after the code it loads: the result is the new p
   expect(heading).toContain(name);
   await context.close();
 });
+
+/** Puts a link to another site at the top of the CRM page (anyone can save such a link in the shared demo). */
+async function plantOutsideLink(page: import('playwright').Page, target: '_self' | '_blank'): Promise<void> {
+  await page.evaluate((t) => {
+    const a = document.createElement('a');
+    a.href = 'https://example.com/';
+    a.target = t;
+    a.textContent = 'Outside link';
+    a.style.cssText = 'position:fixed;top:300px;left:400px;z-index:2147483647;background:#fff;padding:8px';
+    document.body.prepend(a);
+  }, target);
+}
+
+for (const target of ['_self', '_blank'] as const) {
+  test(`clicking a link to another site (target ${target}) does not leave the CRM`, async () => {
+    const { page, context } = await crm.newPage();
+    const outside: string[] = [];
+    context.on('response', (res) => { if (!res.url().startsWith(cfg.crmBaseUrl)) outside.push(res.url()); });
+    const actions = new CrmActions(page, cfg.crmBaseUrl);
+    await actions.open('#Account');
+    await plantOutsideLink(page, target);
+    const ref = (await actions.snapshot()).snapshot.text.match(/link "Outside link" \[ref=(e\d+)\]/)![1]!;
+    const r = await actions.click(ref);
+    await page.waitForTimeout(1000);
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('outside the CRM');
+    expect(page.url().startsWith(cfg.crmBaseUrl)).toBe(true);
+    expect(context.pages()).toHaveLength(1);
+    expect(outside.filter((u) => u.includes('example.com'))).toEqual([]);
+    await context.close();
+  });
+}

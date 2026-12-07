@@ -4,6 +4,7 @@ import type { CrmBrowser } from './browser.js';
  * The shared CRM browser, launched (and logged in) in the background so the server can answer
  * at once. A page asked for during the launch waits for it; a failed launch is reported and
  * retried on the next page, so one bad start never leaves the server unable to serve visitors.
+ * A browser that has died since is replaced the same way.
  */
 export class LazyCrm {
   private launching: Promise<CrmBrowser>;
@@ -25,11 +26,15 @@ export class LazyCrm {
   }
 
   async newPage(): ReturnType<CrmBrowser['newPage']> {
-    let browser: CrmBrowser;
-    try {
-      browser = await this.launching;
-    } catch {
-      this.launching = this.start();
+    const current = this.launching;
+    let browser = await current.catch(() => undefined);
+    if (!browser || !browser.isConnected()) {
+      // A failed launch, or a Chromium that has died since (a crash, out of memory): launch again.
+      // Callers that saw the same dead launch share one relaunch.
+      if (this.launching === current) {
+        void browser?.close().catch(() => {});
+        this.launching = this.start();
+      }
       browser = await this.launching;
     }
     return browser.newPage();

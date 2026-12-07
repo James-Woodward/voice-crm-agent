@@ -43,4 +43,4 @@ export async function waitFor(ws: { msgs: ServerMsg[] }, pred: (m: ServerMsg) =>
 
 /** A stand-in CRM browser for tests that never open a CRM page, so they do not log in to the shared demo. */
 export const noCrm = async (): Promise<CrmBrowser> =>
-  ({ openContexts: 0, newPage: () => Promise.reject(new Error('no CRM in this test')), close: async () => {} }) as unknown as CrmBrowser;
+  ({ openContexts: 0, isConnected: () => true, newPage: () => Promise.reject(new Error('no CRM in this test')), close: async () => {} }) as unknown as CrmBrowser;
