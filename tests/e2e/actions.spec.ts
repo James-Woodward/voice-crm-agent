@@ -4,6 +4,8 @@ import { CrmActions } from '../../src/crm/actions.js';
 import { CrmBrowser } from '../../src/crm/browser.js';
 
 const cfg = loadConfig({ ANTHROPIC_API_KEY: 'unused', ...process.env });
+// The shared demo resets its data; National Lumber is one of its seed accounts.
+const SEED_ACCOUNT = 'National Lumber';
 let crm: CrmBrowser;
 test.beforeAll(async () => { crm = await CrmBrowser.launch(cfg); });
 test.afterAll(async () => { await crm?.close(); });
@@ -62,8 +64,8 @@ test('fill in a link field lists the suggestions as options, and clicking one li
   const { page, context } = await crm.newPage();
   const a = new CrmActions(page, cfg.crmBaseUrl);
   const r0 = await a.open('#Task/create');
-  const r = await a.fill(refOf(r0.snapshot.text, /textbox "Parent" /), 'Acme');
-  const option = refOf(r.snapshot.text, /option "Acme[^"]*" \[ref=/);
+  const r = await a.fill(refOf(r0.snapshot.text, /textbox "Parent" /), SEED_ACCOUNT);
+  const option = refOf(r.snapshot.text, /option "National Lumber[^"]*" \[ref=/);
   expect(option).not.toBe('');
   const picked = await a.click(option);
   expect(picked.ok).toBe(true);
@@ -76,10 +78,10 @@ test('refilling a link field with the same text after leaving it still lists the
   const a = new CrmActions(page, cfg.crmBaseUrl);
   const r0 = await a.open('#Task/create');
   const parent = refOf(r0.snapshot.text, /textbox "Parent" /);
-  await a.fill(parent, 'Acme');
+  await a.fill(parent, SEED_ACCOUNT);
   await a.fill(refOf(r0.snapshot.text, /textbox "Name"/), 'probe'); // leave the link field without picking
-  const r = await a.fill(parent, 'Acme');
-  expect(refOf(r.snapshot.text, /option "Acme[^"]*" \[ref=/)).not.toBe('');
+  const r = await a.fill(parent, SEED_ACCOUNT);
+  expect(refOf(r.snapshot.text, /option "National Lumber[^"]*" \[ref=/)).not.toBe('');
   await context.close();
 });
 

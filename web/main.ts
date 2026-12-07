@@ -1,12 +1,14 @@
 import type { ClientMsg, ServerMsg } from '../src/server/protocol.js';
 import { createVoice } from './audio.js';
 
+// The shared demo resets its data (seen 2026-12-07 08:00 UTC), so the find and question examples
+// name National Lumber, a seed account with two contacts; the lead examples create their own record.
 const EXAMPLES = [
   'Create a lead for Anna Schmidt at Acme',
-  'Find the account Acme and open its contacts',
+  'Find the account National Lumber and open its contacts',
   "Set Anna Schmidt's status to In Process",
   'Create a task to call Anna Schmidt tomorrow',
-  'How many contacts does Acme have?',
+  'How many contacts does National Lumber have?',
 ];
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
