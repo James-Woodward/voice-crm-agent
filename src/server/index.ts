@@ -39,14 +39,26 @@ function clientIp(req: IncomingMessage): string {
   return (Array.isArray(fly) ? fly[0] : fly) ?? req.socket.remoteAddress ?? 'unknown';
 }
 
-function hasKey(req: IncomingMessage, cfg: Config): boolean {
-  if (!cfg.accessToken) return true;
-  const url = new URL(req.url ?? '/', 'http://x');
-  return url.searchParams.get('k') === cfg.accessToken;
+/**
+ * The request's decoded path and query, or null for a target that is not a valid URL path
+ * ("//", "/%", a bad escape). Never throws: an exception here would end the whole process.
+ */
+function parseTarget(req: IncomingMessage): { path: string; query: URLSearchParams } | null {
+  const target = req.url ?? '/';
+  if (!target.startsWith('/') || target.startsWith('//')) return null;
+  try {
+    const url = new URL(target, 'http://x');
+    return { path: decodeURIComponent(url.pathname), query: url.searchParams };
+  } catch {
+    return null;
+  }
 }
 
-async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+function hasKey(query: URLSearchParams, cfg: Config): boolean {
+  return !cfg.accessToken || query.get('k') === cfg.accessToken;
+}
+
+async function serveStatic(path: string, res: ServerResponse): Promise<void> {
   const rel = path === '/' ? 'index.html' : path.replace(/^\/+/, '');
   const file = normalize(join(WEB_ROOT, rel));
   if (!file.startsWith(WEB_ROOT + sep) || !MIME[extname(file)]) {
@@ -85,23 +97,30 @@ export async function startServer(
   const sessions = new Set<VisitorSession>();
 
   const http = createServer((req, res) => {
-    const path = new URL(req.url ?? '/', 'http://x').pathname;
+    const target = parseTarget(req);
+    if (!target) {
+      res.writeHead(400, { 'content-type': 'text/plain' }).end('Bad request');
+      return;
+    }
+    const { path, query } = target;
     if (path === '/healthz') {
       res.writeHead(200, { 'content-type': 'text/plain' }).end('ok');
       return;
     }
     // The key guards the page and the socket; scripts and styles are public code the page loads without it.
-    if ((path === '/' || path === '/index.html') && !hasKey(req, cfg)) {
+    if ((path === '/' || path === '/index.html') && !hasKey(query, cfg)) {
       res.writeHead(403, { 'content-type': 'text/html; charset=utf-8' }).end(NEEDS_KEY_PAGE);
       return;
     }
-    void serveStatic(req, res);
+    serveStatic(path, res).catch(() => {
+      if (!res.headersSent) res.writeHead(500).end();
+    });
   });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
   http.on('upgrade', (req, socket, head) => {
-    const path = new URL(req.url ?? '/', 'http://x').pathname;
-    if (path !== '/ws' || !hasKey(req, cfg)) {
+    const target = parseTarget(req);
+    if (!target || target.path !== '/ws' || !hasKey(target.query, cfg)) {
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       socket.destroy();
       return;
