@@ -36,3 +36,18 @@ test('waitForSettle returns once a list view has rendered its rows', async () =>
   await context.close();
   await crm.close();
 });
+
+test('a launch whose login fails closes the Chromium it started', async () => {
+  const { chromium } = await import('playwright');
+  const launch = chromium.launch.bind(chromium);
+  const started: import('playwright').Browser[] = [];
+  chromium.launch = async (o) => { const b = await launch(o); started.push(b); return b; };
+  try {
+    // Nothing listens on port 9, so the first navigation fails at once.
+    await expect(CrmBrowser.launch({ crmBaseUrl: 'http://127.0.0.1:9/' })).rejects.toThrow();
+  } finally {
+    chromium.launch = launch;
+  }
+  expect(started).toHaveLength(1);
+  expect(started[0]!.isConnected()).toBe(false);
+});

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { RunningServer } from '../../src/server/index.js';
-import { KEY, startTestServer } from '../helpers/server.js';
+import { KEY, noCrm, startTestServer } from '../helpers/server.js';
 
 // The server's own Chromium lives in this worker; Playwright tracing would instrument it and race its cleanup.
 test.use({ trace: 'off' });
@@ -44,7 +44,7 @@ test('works with microphone permission denied', async ({ browser }) => {
 });
 
 test('shows budget message when the guard is exhausted', async ({ page }) => {
-  const s = await startTestServer({ RECORDING_URL: 'https://example.com/recording' }, { spentUsd: 5 });
+  const s = await startTestServer({ RECORDING_URL: 'https://example.com/recording' }, { spentUsd: 5, launchCrm: noCrm });
   try {
     await page.goto(`${s.url}/?k=${KEY}`);
     await page.getByRole('button', { name: 'Start' }).click();

@@ -19,11 +19,16 @@ export class CrmBrowser {
 
   static async launch(cfg: Pick<Config, 'crmBaseUrl'>, opts: { headless?: boolean } = {}): Promise<CrmBrowser> {
     const browser = await chromium.launch({ headless: opts.headless ?? true });
-    const crm = new CrmBrowser(browser, cfg.crmBaseUrl, undefined);
-    const { context } = await crm.newPage();
-    crm.state = await context.storageState();
-    await context.close();
-    return crm;
+    try {
+      const crm = new CrmBrowser(browser, cfg.crmBaseUrl, undefined);
+      const { context } = await crm.newPage();
+      crm.state = await context.storageState();
+      await context.close();
+      return crm;
+    } catch (err) {
+      await browser.close().catch(() => {}); // a failed login must not leave a Chromium running
+      throw err;
+    }
   }
 
   /** Number of visitor contexts currently open (for tests and leak checks). */

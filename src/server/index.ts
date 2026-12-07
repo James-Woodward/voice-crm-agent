@@ -9,6 +9,7 @@ import { WebSocketServer } from 'ws';
 import { Agent } from '../agent/agent.js';
 import { loadConfig, type Config } from '../config.js';
 import { CrmBrowser } from '../crm/browser.js';
+import { LazyCrm } from '../crm/lazy.js';
 import { BudgetGuard } from './budget.js';
 import { FakeAgent } from './fake-agent.js';
 import { SessionLimiter } from './limits.js';
@@ -64,9 +65,18 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
  * Starts the HTTP server (static page, /healthz) and the WebSocket endpoint (/ws), one shared Chromium,
  * and the spending guard and limiter. `fakeAgent` swaps in the no-cost test agent.
  */
-export async function startServer(cfg: Config, opts: { fakeAgent?: boolean; log?: (l: string) => void } = {}): Promise<RunningServer> {
+export async function startServer(
+  cfg: Config,
+  opts: { fakeAgent?: boolean; log?: (l: string) => void; launchCrm?: () => Promise<CrmBrowser> } = {},
+): Promise<RunningServer> {
   const log = opts.log ?? ((l: string) => console.log(`${new Date().toISOString()} ${l}`));
-  const crm = await CrmBrowser.launch(cfg);
+  // The browser launch and CRM login take ~20 s on a cold machine: run them in the background so
+  // the page loads at once; a visitor who presses Start meanwhile waits for them.
+  const launchCrm = opts.launchCrm ?? (() => CrmBrowser.launch(cfg));
+  const crm = new LazyCrm(
+    () => launchCrm().then((b) => { log('crm browser ready'); return b; }),
+    (err) => log(`crm browser launch failed: ${err instanceof Error ? err.message : String(err)}`),
+  );
   const budget = new BudgetGuard(join(cfg.dataDir, 'budget.json'), cfg.budgetDailyUsd, cfg.budgetTotalUsd);
   const limiter = new SessionLimiter(cfg);
   const anthropic = opts.fakeAgent ? null : new Anthropic({ apiKey: cfg.anthropicApiKey });

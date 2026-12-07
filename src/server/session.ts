@@ -30,7 +30,7 @@ export type SessionAgent = { handle(userText: string, sink: AgentSink, signal?: 
 export type SessionDeps = {
   ws: WebSocket;
   ip: string;
-  crm: CrmBrowser;
+  crm: Pick<CrmBrowser, 'newPage'>;
   cfg: Config;
   budget: BudgetGuard;
   limiter: SessionLimiter;
