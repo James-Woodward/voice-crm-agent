@@ -11,6 +11,8 @@ primary_region = "fra"
   AGENT_MODEL = "claude-haiku-5-5"
   BUDGET_DAILY_USD = "1"
   BUDGET_TOTAL_USD = "5"
+  # Shown to visitors once the spending limit is reached.
+  RECORDING_URL = "https://drive.google.com/file/d/1RvS6vnO_8bB3ovJBV7jztsIoqVJxNUi4/view?usp=sharing"
 
 [http_service]
   internal_port = 8080

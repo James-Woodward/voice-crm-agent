@@ -4,7 +4,9 @@
 
 A voice agent that operates the public [EspoCRM demo](https://demo.eu.espocrm.com/). You hold a button (or the space bar) and say what you want, for example "Create a lead for Anna Schmidt at Acme". A real Chromium on the server reads the CRM page, clicks and types in it, and answers out loud. You watch every step live. Typing works as well as speaking.
 
-![The demo page after two typed requests](docs/img/ui-create.png)
+**▶ [Watch the 90-second demo](https://drive.google.com/file/d/1RvS6vnO_8bB3ovJBV7jztsIoqVJxNUi4/view?usp=sharing)**: a spoken conversation with the agent, start to finish.
+
+[![The demo page after two typed requests (click to watch the demo video)](docs/img/ui-create.png)](https://drive.google.com/file/d/1RvS6vnO_8bB3ovJBV7jztsIoqVJxNUi4/view?usp=sharing)
 
 *Left: the server's browser, streamed live. Right: the transcript and the step log, which lists every tool call the agent made.*
 
